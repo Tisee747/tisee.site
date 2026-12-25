@@ -44,6 +44,8 @@ export default function CapabilitiesSection() {
               <img
                 src={tech.icon}
                 alt={tech.name}
+                width={40}
+                height={40}
                 loading="lazy"
                 decoding="async"
                 draggable={false}

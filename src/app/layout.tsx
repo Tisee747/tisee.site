@@ -43,8 +43,16 @@ export default function RootLayout({
   return (
     <html lang="en" className={geist.className}>
       <body className="flex min-h-screen flex-col bg-white antialiased selection:bg-blue-100 selection:text-blue-900">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-zinc-950 focus:px-4 focus:py-2 focus:text-xs font-medium focus:text-white focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:ring-offset-2"
+        >
+          Skip to main content
+        </a>
         <Navbar />
-        <main className="flex w-full flex-grow flex-col bg-white">{children}</main>
+        <main id="main-content" className="flex w-full flex-grow flex-col bg-white">
+          {children}
+        </main>
         <Footer />
         <BackToTop />
       </body>

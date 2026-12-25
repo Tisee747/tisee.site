@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FadeIn } from "@/components/FadeIn";
 import SectionArtwork from "@/components/SectionArtwork";
@@ -52,7 +53,7 @@ function CarouselArrowIcon({ direction }: { direction: "previous" | "next" }) {
 
 function GalleryCard({ project, priority = false }: { project: Project; priority?: boolean }) {
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-[1.65rem] border border-zinc-100 bg-white text-left shadow-[0_12px_36px_rgba(24,24,27,0.065)]">
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-[1.65rem] border border-zinc-100 bg-white text-left shadow-[0_12px_36px_rgba(24,24,27,0.065)] transition-[border-color,box-shadow] duration-200 hover:border-zinc-200 hover:shadow-[0_16px_42px_rgba(24,24,27,0.09)]">
       <div className="relative min-h-0 flex-1 overflow-hidden bg-zinc-50">
         {project.images?.[0] ? (
           <Image
@@ -64,7 +65,9 @@ function GalleryCard({ project, priority = false }: { project: Project; priority
             priority={priority}
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-zinc-950">No image available</div>
+          <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+            No image available
+          </div>
         )}
       </div>
 
@@ -75,7 +78,7 @@ function GalleryCard({ project, priority = false }: { project: Project; priority
         <h3 className="mt-2 text-2xl font-medium tracking-tight text-zinc-950 sm:text-3xl">
           {project.title}
         </h3>
-        <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-zinc-950 sm:text-base lg:line-clamp-2">
+        <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-zinc-600 sm:text-base lg:line-clamp-2">
           {project.description}
         </p>
       </div>
@@ -100,14 +103,15 @@ export default function ProjectsList() {
   }, []);
 
   const scrollToIndex = (index: number) => {
+    const clampedIndex = Math.max(0, Math.min(index, featuredProjects.length - 1));
     const scroller = scrollerRef.current;
-    const card = cardRefs.current[index];
+    const card = cardRefs.current[clampedIndex];
     if (!scroller || !card) return;
 
     const left = card.offsetLeft - (scroller.clientWidth - card.offsetWidth) / 2;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    setCurrentIndex(index);
+    setCurrentIndex(clampedIndex);
     scroller.scrollTo({
       left,
       behavior: reduceMotion ? "auto" : "smooth",
@@ -171,7 +175,10 @@ export default function ProjectsList() {
   if (!featuredProjects.length) return null;
 
   return (
-    <section id="projects" className="relative flex w-full flex-col justify-center overflow-hidden bg-white pb-10 pt-20 md:pb-12 md:pt-24 lg:pt-28">
+    <section
+      id="projects"
+      className="relative flex w-full scroll-mt-20 flex-col justify-center overflow-hidden bg-white pb-10 pt-20 md:pb-12 md:pt-24 lg:pt-28"
+    >
       <SectionArtwork variant="projects" />
 
       <div className="relative z-10 mx-auto w-full max-w-6xl px-6 md:px-12">
@@ -184,9 +191,34 @@ export default function ProjectsList() {
               A few things I&apos;ve built.
             </h2>
           </div>
-          <p className="shrink-0 pb-1 text-xs font-medium text-zinc-950 sm:text-sm">
-            {String(currentIndex + 1).padStart(2, "0")} / {String(featuredProjects.length).padStart(2, "0")}
-          </p>
+
+          <div className="flex shrink-0 items-center gap-3 pb-1">
+            <div className="flex items-center gap-1.5 xl:hidden">
+              <button
+                type="button"
+                aria-label="Previous selected project"
+                aria-controls="selected-projects-carousel"
+                disabled={isAtStart}
+                onClick={() => scrollToIndex(currentIndex - 1)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 transition-colors hover:border-zinc-400 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <CarouselArrowIcon direction="previous" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next selected project"
+                aria-controls="selected-projects-carousel"
+                disabled={isAtEnd}
+                onClick={() => scrollToIndex(currentIndex + 1)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 transition-colors hover:border-zinc-400 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <CarouselArrowIcon direction="next" />
+              </button>
+            </div>
+            <p className="text-xs font-medium tabular-nums text-zinc-600 sm:text-sm">
+              {String(currentIndex + 1).padStart(2, "0")} / {String(featuredProjects.length).padStart(2, "0")}
+            </p>
+          </div>
         </FadeIn>
 
         <FadeIn delay={0.15}>
@@ -240,6 +272,8 @@ export default function ProjectsList() {
             >
               {featuredProjects.map((project, index) => {
                 const isActive = index === currentIndex;
+                const href = getProjectHref(project);
+                const isExternal = !href.startsWith("/");
 
                 return (
                   <div
@@ -249,40 +283,58 @@ export default function ProjectsList() {
                     }}
                     className="h-[400px] w-[84%] shrink-0 snap-center snap-always sm:h-[480px] sm:w-[72%] lg:h-[500px] lg:w-[72%] xl:h-[520px] xl:w-[70%]"
                   >
-                    <button
-                      type="button"
-                      aria-label={isActive ? `Open ${project.title}` : `Show ${project.title}`}
-                      aria-current={isActive ? "true" : undefined}
-                      onClick={(event) => {
-                        if (didScroll.current) {
-                          event.preventDefault();
-                          return;
-                        }
-
-                        if (!isActive) {
+                    {isActive ? (
+                      isExternal ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${project.title}`}
+                          aria-current="true"
+                          onClick={(event) => {
+                            if (didScroll.current) event.preventDefault();
+                          }}
+                          className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
+                        >
+                          <GalleryCard project={project} priority={index < 2} />
+                        </a>
+                      ) : (
+                        <Link
+                          href={href}
+                          aria-label={`Open ${project.title}`}
+                          aria-current="true"
+                          onClick={(event) => {
+                            if (didScroll.current) event.preventDefault();
+                          }}
+                          className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
+                        >
+                          <GalleryCard project={project} priority={index < 2} />
+                        </Link>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Show ${project.title}`}
+                        onClick={(event) => {
+                          if (didScroll.current) {
+                            event.preventDefault();
+                            return;
+                          }
                           scrollToIndex(index);
-                          return;
-                        }
-
-                        const href = getProjectHref(project);
-                        if (href.startsWith("/")) {
-                          window.location.href = href;
-                        } else {
-                          window.open(href, "_blank", "noopener,noreferrer");
-                        }
-                      }}
-                      className="h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
-                    >
-                      <GalleryCard project={project} priority={index < 2} />
-                    </button>
+                        }}
+                        className="h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
+                      >
+                        <GalleryCard project={project} priority={index < 2} />
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
           </div>
 
-          <p className="mt-1 text-center text-[11px] font-medium text-zinc-950 sm:hidden">
-            Swipe to browse
+          <p className="mt-1 text-center text-[11px] font-medium text-zinc-500 sm:hidden">
+            Swipe or use arrows to browse
           </p>
         </FadeIn>
       </div>

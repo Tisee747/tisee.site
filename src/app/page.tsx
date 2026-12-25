@@ -30,7 +30,7 @@ function ExternalArrowIcon() {
 
 export default function Home() {
   return (
-    <main className="relative w-full overflow-x-hidden bg-white selection:bg-blue-100 selection:text-blue-900">
+    <div className="relative w-full overflow-x-hidden bg-white selection:bg-blue-100 selection:text-blue-900">
       <section className="relative z-10 flex w-full justify-center bg-white px-6 pb-20 pt-28 md:px-12 md:pb-24 md:pt-32">
         <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[42rem] overflow-hidden" aria-hidden="true">
           <div className="tisee-flow-canvas absolute -left-[8%] top-8 h-[32rem] w-[116%]">
@@ -57,29 +57,29 @@ export default function Home() {
             </FadeIn>
 
             <FadeIn delay={0.2}>
-              <p className="mx-auto mt-5 max-w-xl text-base leading-[1.65] text-zinc-950 sm:text-lg md:mx-0 md:mt-6 md:text-xl">
-                <span className="block">I turn ideas into working software.</span>
+              <p className="mx-auto mt-5 max-w-xl text-base leading-[1.65] text-zinc-600 sm:text-lg md:mx-0 md:mt-6 md:text-xl">
+                <span className="block text-zinc-900">I turn ideas into working software.</span>
                 <span className="mt-1.5 block">Focused on backend development, automation, and AI.</span>
               </p>
             </FadeIn>
 
             <FadeIn delay={0.3}>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-                <Link
+                <a
                   href="/resume.pdf"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-12 items-center rounded-full bg-zinc-950 px-7 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                 >
                   View Resume
-                </Link>
-                <a
+                </a>
+                <Link
                   href="/#projects"
                   className="group inline-flex min-h-12 items-center gap-2 rounded-full border border-zinc-200 bg-white px-7 text-sm font-medium text-zinc-900 transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                 >
                   View Work
                   <ExternalArrowIcon />
-                </a>
+                </Link>
               </div>
             </FadeIn>
 
@@ -87,20 +87,20 @@ export default function Home() {
               <div className="mt-12 border-t border-zinc-100 pt-7 md:mt-14 md:pt-8">
                 <div className="grid grid-cols-2 gap-x-8 gap-y-6 text-left sm:grid-cols-4 sm:gap-8">
                   <div>
-                    <div className="text-2xl font-semibold tracking-tight text-zinc-950 md:text-3xl">3.66</div>
-                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-950">GPA</div>
+                    <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-950 md:text-3xl">3.66</div>
+                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">GPA</div>
                   </div>
                   <div>
-                    <div className="text-2xl font-semibold tracking-tight text-zinc-950 md:text-3xl">10+</div>
-                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-950">Projects</div>
+                    <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-950 md:text-3xl">10+</div>
+                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Projects</div>
                   </div>
                   <div>
-                    <div className="text-2xl font-semibold tracking-tight text-zinc-950 md:text-3xl">3</div>
-                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-950">Internships</div>
+                    <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-950 md:text-3xl">3</div>
+                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Internships</div>
                   </div>
                   <div>
-                    <div className="text-2xl font-semibold tracking-tight text-zinc-950 md:text-3xl">2</div>
-                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-950">Certificates</div>
+                    <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-950 md:text-3xl">2</div>
+                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Certificates</div>
                   </div>
                 </div>
               </div>
@@ -138,6 +138,6 @@ export default function Home() {
           </Link>
         </FadeIn>
       </section>
-    </main>
+    </div>
   );
 }

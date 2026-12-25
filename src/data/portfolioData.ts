@@ -9,11 +9,11 @@ export const journeyData: JourneyStep[] = [
   {
     id: 'smp-lensza',
     stage: 'SMP',
-    title: 'Digital Marketing Intern',
+    title: 'Digital Marketing Freelancer',
     company: 'PT. Gucob E-Service (Lensza.co.id)',
     period: 'Feb 2021 - Jan 2023',
-    subTitle: 'Junior High School Era',
-    description: 'Began exploring the digital industry early while completing junior high school. Managed promotional content creation, designed newsletters via Shopify, scheduled uploads, and handled customer interactions to maintain consistent brand engagement.',
+    subTitle: 'Junior High School',
+    description: 'Produced and edited promotional content for social media campaigns, designed newsletters and tracked campaign engagement via Shopify, and managed content scheduling and customer interactions.',
     technologies: ['Shopify', 'Canva', 'Email Marketing', 'E-Commerce Operations'],
     image: '/images/journey/lensza.jpg',
     imageCaption: 'Lensza Digital Marketing Ops, 2022'
@@ -24,8 +24,8 @@ export const journeyData: JourneyStep[] = [
     title: 'IT & Data Intern',
     company: 'PT. Indonesia Indicator',
     period: 'Feb 2023 - Aug 2023',
-    subTitle: 'Vocational High School Era',
-    description: 'Worked on automated data collection and extraction for political, economic, and social research datasets, then prepared and validated data to support model deployment and recurring internal workflows.',
+    subTitle: 'Vocational High School',
+    description: 'Built automated Python data collection and extraction workflows for political, economic, and social research datasets, validating data quality and contributing internal tools that streamlined recurring operations.',
     technologies: ['Python', 'Data Collection', 'Data Processing', 'Automation'],
     image: '/images/journey/indicator.jpg',
     imageCaption: 'PT. Indonesia Indicator Data Sensor Team, 2023'
@@ -36,8 +36,8 @@ export const journeyData: JourneyStep[] = [
     title: 'Programming Intern',
     company: 'Medusa Technology',
     period: 'Jun 2026 - Aug 2026',
-    subTitle: 'Professional Internship',
-    description: 'Built intelligent NPCs for OpenSim using agentic RAG, hybrid retrieval, player-specific memory, and context-aware animations. Also built FastAPI services plus racing and algorithm-learning simulations with validation and leaderboards.',
+    subTitle: 'University',
+    description: 'Developed intelligent NPCs for OpenSim using agentic RAG, hybrid retrieval, player-specific memory, and context-aware animations, alongside FastAPI real-time services and racing and algorithm-learning simulations with anti-cheat validation and dynamic leaderboards.',
     technologies: ['FastAPI', 'Llama 3', 'LangChain', 'ChromaDB', 'Python', 'LSL/OSSL', 'OpenSim'],
     image: '/images/journey/medusa.jpg',
     imageCaption: 'Medusa Technology, 2026'

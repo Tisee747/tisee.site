@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, type PanInfo, useReducedMotion } from "framer-motion";
+import ArcadeBackdrop from "@/components/ArcadeBackdrop";
 import { ARCADE_GAMES, type ArcadeGame } from "@/data/arcadeGames";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ function BackArrowIcon() {
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -40,19 +41,116 @@ function BackArrowIcon() {
   );
 }
 
+function ChevronLeftIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12.5 4.5L7 10L12.5 15.5" />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M7.5 4.5L13 10L7.5 15.5" />
+    </svg>
+  );
+}
+
+function RestartIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M13 8a5 5 0 1 1-1.35-3.42" />
+      <path d="M13 3.2v2.9h-2.9" />
+    </svg>
+  );
+}
+
+function ExpandIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10 2.5h3.5V6" />
+      <path d="M6 13.5H2.5V10" />
+      <path d="M13.5 2.5L9.5 6.5" />
+      <path d="M2.5 13.5L6.5 9.5" />
+    </svg>
+  );
+}
+
+function RestoreIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9.5 6.5V3m0 3.5H13" />
+      <path d="M6.5 9.5V13m0-3.5H3" />
+      <path d="M13.5 2.5L9.5 6.5" />
+      <path d="M2.5 13.5L6.5 9.5" />
+    </svg>
+  );
+}
+
 function CloseIcon() {
   return (
     <svg
       aria-hidden="true"
-      width="16"
-      height="16"
+      width="15"
+      height="15"
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.6"
       strokeLinecap="round"
     >
-      <path d="M4 4L12 12M12 4L4 12" />
+      <path d="M3.75 3.75L12.25 12.25M12.25 3.75L3.75 12.25" />
     </svg>
   );
 }
@@ -78,16 +176,44 @@ function ExternalIcon() {
 export default function ArcadeHub() {
   const shouldReduceMotion = useReducedMotion();
 
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState(1);
   const [activeGame, setActiveGame] = useState<ArcadeGame | null>(null);
   const [aboutGame, setAboutGame] = useState<ArcadeGame | null>(null);
   const [iframeKey, setIframeKey] = useState(0);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  const totalGames = ARCADE_GAMES.length;
+  const hasMultipleGames = totalGames > 1;
+  const currentGame = ARCADE_GAMES[selectedIndex] ?? ARCADE_GAMES[0];
+
+  const stepSlide = useCallback(
+    (delta: number) => {
+      if (totalGames <= 1) return;
+      setSlideDirection(delta > 0 ? 1 : -1);
+      setSelectedIndex((prev) => (prev + delta + totalGames) % totalGames);
+    },
+    [totalGames],
+  );
+
+  const handleDragEnd = useCallback(
+    (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+      if (!hasMultipleGames) return;
+      if (info.offset.x < -55 || info.velocity.x < -300) {
+        stepSlide(1);
+      } else if (info.offset.x > 55 || info.velocity.x > 300) {
+        stepSlide(-1);
+      }
+    },
+    [hasMultipleGames, stepSlide],
+  );
+
   const startGame = useCallback((game: ArcadeGame) => {
     setAboutGame(null);
+    setIsExpanded(false);
     setActiveGame(game);
     setIframeKey((k) => k + 1);
   }, []);
@@ -96,6 +222,7 @@ export default function ArcadeHub() {
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
     }
+    setIsExpanded(false);
     setActiveGame(null);
   }, []);
 
@@ -105,39 +232,68 @@ export default function ArcadeHub() {
 
   const toggleFullscreen = useCallback(async () => {
     const container = stageRef.current;
-    if (!container) return;
-    try {
-      if (!document.fullscreenElement) {
-        await container.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // Fullscreen API unavailable on some mobile browsers
-    }
-  }, []);
 
+    if (isExpanded) {
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // ignore exit failure
+        }
+      }
+      setIsExpanded(false);
+      return;
+    }
+
+    setIsExpanded(true);
+    if (container && typeof container.requestFullscreen === "function") {
+      try {
+        await container.requestFullscreen();
+      } catch {
+        // Fallback: CSS fixed full-viewport expansion stays active on mobile/unsupported browsers
+      }
+    }
+  }, [isExpanded]);
+
+  // Sync native browser Fullscreen API exit (e.g. pressing Esc in native fullscreen)
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsExpanded(false);
+      } else {
+        setIsExpanded(true);
+      }
+    };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Close popup or active game with Escape key
+  // Keyboard navigation: Escape closes modal/fullscreen/game; Left/Right slides cards
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (aboutGame) {
-        setAboutGame(null);
+      if (event.key === "Escape") {
+        if (aboutGame) {
+          setAboutGame(null);
+          return;
+        }
+        if (isExpanded && !document.fullscreenElement) {
+          setIsExpanded(false);
+          return;
+        }
+        if (activeGame && !document.fullscreenElement) {
+          exitGame();
+        }
         return;
       }
-      if (activeGame && !document.fullscreenElement) {
-        exitGame();
+
+      if (!activeGame && !aboutGame && hasMultipleGames) {
+        if (event.key === "ArrowRight") stepSlide(1);
+        if (event.key === "ArrowLeft") stepSlide(-1);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [aboutGame, activeGame, exitGame]);
+  }, [aboutGame, activeGame, exitGame, hasMultipleGames, isExpanded, stepSlide]);
 
   // Lightweight localStorage bridge for Sekai HTML5 games
   useEffect(() => {
@@ -185,218 +341,294 @@ export default function ArcadeHub() {
     return () => window.removeEventListener("message", handleMessage);
   }, [activeGame]);
 
-  const ambientGame = activeGame ?? aboutGame ?? ARCADE_GAMES[0];
-  const isSingleGame = ARCADE_GAMES.length === 1;
-
   return (
-    <div className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#07070B] text-white selection:bg-amber-400/30 selection:text-amber-100">
-      {/* Subtle obsidian dot-grid */}
-      <div
-        aria-hidden="true"
-        className="arcade-dot-grid pointer-events-none fixed inset-0 z-0 opacity-55"
-      />
+    <div className="font-arcade-sans relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#090811] text-white selection:bg-amber-400/30 selection:text-amber-100">
+      <ArcadeBackdrop paused={Boolean(activeGame)} />
 
-      {/* Soft ambient background lighting */}
-      {ambientGame && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0"
-          style={{
-            background: `radial-gradient(560px circle at 25% 20%, ${ambientGame.glowHex}24 0%, transparent 62%), radial-gradient(480px circle at 78% 80%, ${ambientGame.accentHex}18 0%, transparent 62%)`,
-          }}
-        />
+      {/* Minimal Floating Return Control (Zero badges, zero green dots) */}
+      {!isExpanded && (
+        <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-start px-5 py-5 sm:px-8 sm:py-6">
+          <Link
+            href="/"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 bg-[#0D0B16]/70 px-3.5 text-xs font-medium tracking-wide text-white/80 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          >
+            <BackArrowIcon />
+            <span>Back to tisee.site</span>
+          </Link>
+        </header>
       )}
 
-      {/* Standalone Minimal Arcade Top Bar (No portfolio navbar) */}
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-6 sm:px-8 sm:py-8">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)]"
-            aria-hidden="true"
-          />
-          <span className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-white">
-            TISEE ARCADE
-          </span>
-        </div>
-
-        <Link
-          href="/"
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 text-xs font-medium text-white/80 transition-colors hover:border-white/30 hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-        >
-          <BackArrowIcon />
-          <span>Back to tisee.site</span>
-        </Link>
-      </header>
-
-      {/* Main Centered Arcade Body */}
-      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pb-16 pt-2 sm:px-8">
+      {/* Main Stage */}
+      <div
+        className={cn(
+          "relative z-10 mx-auto flex w-full flex-1 flex-col items-center justify-center",
+          isExpanded ? "p-0" : "max-w-6xl px-4 pb-10 pt-1 sm:px-8",
+        )}
+      >
         <AnimatePresence mode="wait">
           {activeGame ? (
-            /* LIVE PLAYABLE GAME CABINET */
+            /* LIVE PLAYABLE GAME WINDOW (IDE-STYLE ICON CONTROLS + ZERO-CROP FULLSCREEN) */
             <motion.section
               key={`play-${activeGame.id}`}
               initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.98 }}
-              transition={{ duration: shouldReduceMotion ? 0 : 0.22 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
               aria-label={`Playing ${activeGame.title}`}
-              className="flex flex-col items-center"
+              className={cn(
+                "flex items-center justify-center",
+                isExpanded ? "fixed inset-0 z-50 h-dvh w-screen" : "w-full",
+              )}
             >
               <div
                 ref={stageRef}
                 className={cn(
-                  "flex w-full flex-col overflow-hidden border border-white/15 bg-[#0D0D14] shadow-[0_28px_90px_rgba(0,0,0,0.75)]",
-                  isFullscreen
-                    ? "h-dvh max-w-none rounded-none"
-                    : "max-w-[440px] rounded-[1.75rem]",
+                  "flex flex-col overflow-hidden bg-[#0E0D16]",
+                  isExpanded
+                    ? "h-dvh w-screen rounded-none border-0"
+                    : "w-fit max-w-full rounded-[1.25rem] border border-white/15 shadow-[0_32px_100px_rgba(0,0,0,0.88)]",
                 )}
               >
-                <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-black/50 px-4 py-3 backdrop-blur-md">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
-                      aria-hidden="true"
-                    />
-                    <span className="truncate font-mono text-xs font-semibold uppercase tracking-[0.12em] text-white">
-                      {activeGame.title}
-                    </span>
-                  </div>
+                {/* Sleek IDE-Style Titlebar: Title on left, Icon-only buttons on right */}
+                <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#14131E] pl-4 pr-1.5">
+                  <span className="font-arcade-sans truncate text-xs font-semibold uppercase tracking-[0.14em] text-white/85">
+                    {activeGame.title}
+                  </span>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
                       onClick={restartGame}
-                      className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-white/15 bg-white/[0.06] px-2.5 font-mono text-[11px] font-medium text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      aria-label="Restart game"
+                      title="Restart"
+                      className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
-                      Restart
+                      <RestartIcon />
                     </button>
+
                     <button
                       type="button"
                       onClick={toggleFullscreen}
-                      className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-white/15 bg-white/[0.06] px-2.5 font-mono text-[11px] font-medium text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      aria-label={isExpanded ? "Exit fullscreen" : "Enter fullscreen"}
+                      title={isExpanded ? "Restore window" : "Fullscreen"}
+                      className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
-                      {isFullscreen ? "Window" : "Fullscreen"}
+                      {isExpanded ? <RestoreIcon /> : <ExpandIcon />}
                     </button>
+
                     <button
                       type="button"
                       onClick={exitGame}
-                      className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-red-400/30 bg-red-500/15 px-2.5 font-mono text-[11px] font-medium text-red-200 transition-colors hover:bg-red-500/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                      aria-label="Close game"
+                      title="Close"
+                      className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                     >
-                      Close
+                      <CloseIcon />
                     </button>
                   </div>
                 </div>
 
-                <div
-                  className={cn(
-                    "relative w-full bg-black",
-                    isFullscreen
-                      ? "flex flex-1 items-center justify-center"
-                      : "aspect-[9/16] max-h-[78dvh]",
-                  )}
-                >
-                  <iframe
-                    key={iframeKey}
-                    ref={iframeRef}
-                    src={activeGame.embedPath}
-                    title={`${activeGame.title} HTML5 game`}
-                    allow="autoplay; fullscreen"
-                    className={cn(
-                      "border-0 bg-black",
-                      isFullscreen
-                        ? "h-full aspect-[9/16] max-w-full"
-                        : "h-full w-full",
-                    )}
-                  />
-                </div>
+                {/* Exact 9:16 Viewport Stage (Mathematically guaranteed 0px crop on PC & Mobile) */}
+                {isExpanded ? (
+                  <div className="flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black p-2 sm:p-3">
+                    <div
+                      className="relative flex min-h-0 flex-1 w-full items-center justify-center"
+                      style={{ containerType: "size" }}
+                    >
+                      <div
+                        className="relative overflow-hidden bg-black"
+                        style={{
+                          width: "min(100cqw, calc(100cqh * 9 / 16))",
+                          height: "min(100cqh, calc(100cqw * 16 / 9))",
+                        }}
+                      >
+                        <iframe
+                          key={iframeKey}
+                          ref={iframeRef}
+                          src={activeGame.embedPath}
+                          title={`${activeGame.title} HTML5 game`}
+                          allow="autoplay; fullscreen"
+                          className="block h-full w-full border-0 bg-black"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative flex items-center justify-center overflow-hidden bg-black">
+                    <div
+                      className="relative overflow-hidden bg-black"
+                      style={{
+                        width:
+                          "min(calc(100vw - 2rem), 416px, calc((100dvh - 9.5rem) * 9 / 16))",
+                        aspectRatio: "9 / 16",
+                      }}
+                    >
+                      <iframe
+                        key={iframeKey}
+                        ref={iframeRef}
+                        src={activeGame.embedPath}
+                        title={`${activeGame.title} HTML5 game`}
+                        allow="autoplay; fullscreen"
+                        className="block h-full w-full border-0 bg-black"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.section>
           ) : (
-            /* FLEXIBLE CLEAN GAME LIBRARY GRID (ZERO PLACEHOLDERS) */
+            /* ARCADE CARD SLIDER STAGE */
             <motion.section
-              key="arcade-grid"
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+              key="arcade-slider"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
-              transition={{ duration: shouldReduceMotion ? 0 : 0.22 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24 }}
               aria-label="Playable games"
-              className="flex flex-col items-center"
+              className="flex w-full flex-col items-center"
             >
-              <div className="mb-10 text-center">
-                <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-5xl">
-                  Play a Game
+              {/* Distinctive Arcade Marquee Title */}
+              <div className="mb-7 text-center sm:mb-9">
+                <h1 className="font-arcade-display bg-gradient-to-b from-[#FFFDF7] via-[#FDE68A] to-[#F59E0B] bg-clip-text text-4xl tracking-[0.12em] text-transparent drop-shadow-[0_6px_28px_rgba(245,158,11,0.35)] sm:text-6xl">
+                  ARCADE
                 </h1>
-                <p className="mt-2.5 text-sm text-white/60 sm:text-base">
-                  Browser games built by Tisee. Pick one and play directly here.
+                <p className="mt-2 text-sm font-medium tracking-wide text-amber-100/75 sm:text-base">
+                  Pick a game and jump straight in.
                 </p>
               </div>
 
-              <div
-                className={cn(
-                  "grid w-full gap-6",
-                  isSingleGame
-                    ? "max-w-[320px] grid-cols-1"
-                    : ARCADE_GAMES.length === 2
-                      ? "max-w-2xl grid-cols-1 sm:grid-cols-2"
-                      : "max-w-5xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
-                )}
-              >
-                {ARCADE_GAMES.map((game) => (
-                  <article
-                    key={game.id}
-                    className="group flex flex-col overflow-hidden rounded-[1.5rem] border border-white/10 bg-white/[0.03] p-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.5)] backdrop-blur-md transition-colors hover:border-white/20"
+              {/* Card Slider Container (Flexible: centered hero for 1 game, swipeable carousel for 2+) */}
+              <div className="relative flex w-full items-center justify-center gap-4 sm:gap-7">
+                {hasMultipleGames && (
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(-1)}
+                    aria-label="Previous game"
+                    className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/75 backdrop-blur-md transition-colors hover:border-amber-300/40 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:inline-flex"
                   >
-                    {/* Game Screenshot */}
-                    <button
-                      type="button"
-                      onClick={() => startGame(game)}
-                      aria-label={`Start ${game.title}`}
-                      className="relative block aspect-[9/14] w-full cursor-pointer overflow-hidden rounded-[1.1rem] border border-white/10 bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                    >
-                      <Image
-                        src={game.coverImage}
-                        alt={`${game.title} screenshot`}
-                        fill
-                        sizes="(min-width: 1024px) 320px, 90vw"
-                        className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        priority
-                      />
-                    </button>
+                    <ChevronLeftIcon />
+                  </button>
+                )}
 
-                    {/* Title + Start & About Buttons Only */}
-                    <div className="mt-4 px-1">
-                      <h2 className="text-center text-lg font-semibold tracking-tight text-white">
-                        {game.title}
-                      </h2>
+                <div className="relative flex w-[min(316px,calc(100vw-2rem))] justify-center sm:w-[332px]">
+                  <AnimatePresence mode="wait" custom={slideDirection}>
+                    {currentGame && (
+                      <motion.article
+                        key={currentGame.id}
+                        custom={slideDirection}
+                        initial={
+                          shouldReduceMotion
+                            ? false
+                            : { opacity: 0, x: slideDirection * 36, scale: 0.97 }
+                        }
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        exit={
+                          shouldReduceMotion
+                            ? undefined
+                            : { opacity: 0, x: slideDirection * -36, scale: 0.97 }
+                        }
+                        transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: "easeOut" }}
+                        drag={hasMultipleGames ? "x" : false}
+                        dragConstraints={{ left: 0, right: 0 }}
+                        dragElastic={0.18}
+                        onDragEnd={handleDragEnd}
+                        className="group relative flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-amber-200/20 bg-[#120F1D]/82 p-3 shadow-[0_30px_90px_rgba(0,0,0,0.82),0_0_50px_rgba(245,158,11,0.09)] backdrop-blur-xl transition-colors hover:border-amber-200/35"
+                      >
+                        {/* Subtle top cabinet rim highlight */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/50 to-transparent"
+                        />
 
-                      <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+                        {/* Game Cover Screenshot */}
                         <button
                           type="button"
-                          onClick={() => startGame(game)}
-                          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 text-sm font-semibold text-zinc-950 transition-colors hover:bg-amber-300 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                          onClick={() => startGame(currentGame)}
+                          aria-label={`Start ${currentGame.title}`}
+                          className="relative block aspect-[9/14] w-full cursor-pointer overflow-hidden rounded-[1.1rem] border border-white/10 bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                         >
-                          <PlayIcon className="h-3.5 w-3.5" />
-                          <span>Start</span>
+                          <Image
+                            src={currentGame.coverImage}
+                            alt={`${currentGame.title} screenshot`}
+                            fill
+                            sizes="(min-width: 640px) 320px, 88vw"
+                            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            priority
+                          />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setAboutGame(game)}
-                          className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.05] px-4 text-sm font-medium text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.1] hover:text-white active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                        >
-                          About
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                ))}
+                        {/* Game Title + Start & About Buttons Only */}
+                        <div className="mt-4 px-1 pb-0.5">
+                          <h2 className="font-arcade-display text-center text-xl tracking-[0.06em] text-white">
+                            {currentGame.title}
+                          </h2>
+
+                          <div className="mt-3.5 grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => startGame(currentGame)}
+                              className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-4 text-sm font-bold tracking-wide text-black shadow-[0_8px_22px_rgba(245,158,11,0.28)] transition-all hover:from-amber-200 hover:to-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                            >
+                              <PlayIcon className="h-3.5 w-3.5" />
+                              <span>Start</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setAboutGame(currentGame)}
+                              className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-semibold tracking-wide text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.13] hover:text-white active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                            >
+                              About
+                            </button>
+                          </div>
+                        </div>
+                      </motion.article>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {hasMultipleGames && (
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(1)}
+                    aria-label="Next game"
+                    className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/75 backdrop-blur-md transition-colors hover:border-amber-300/40 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:inline-flex"
+                  >
+                    <ChevronRightIcon />
+                  </button>
+                )}
               </div>
+
+              {/* Slider Indicators (Shown automatically once 2+ games exist) */}
+              {hasMultipleGames && (
+                <div className="mt-6 flex items-center gap-2" role="tablist" aria-label="Choose game">
+                  {ARCADE_GAMES.map((game, idx) => (
+                    <button
+                      key={game.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === selectedIndex}
+                      aria-label={`Select ${game.title}`}
+                      onClick={() => {
+                        setSlideDirection(idx > selectedIndex ? 1 : -1);
+                        setSelectedIndex(idx);
+                      }}
+                      className={cn(
+                        "h-2 cursor-pointer rounded-full transition-all",
+                        idx === selectedIndex
+                          ? "w-7 bg-amber-400"
+                          : "w-2 bg-white/25 hover:bg-white/45",
+                      )}
+                    />
+                  ))}
+                </div>
+              )}
             </motion.section>
           )}
         </AnimatePresence>
       </div>
 
-      {/* IN-PAGE ABOUT POPUP MODAL */}
+      {/* IN-PAGE ABOUT MODAL POPUP */}
       <AnimatePresence>
         {aboutGame && (
           <motion.div
@@ -417,16 +649,16 @@ export default function ArcadeHub() {
               exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-md overscroll-contain rounded-3xl border border-white/15 bg-[#101018] p-6 text-white shadow-[0_28px_80px_rgba(0,0,0,0.75)]"
+              className="w-full max-w-md overscroll-contain rounded-3xl border border-amber-200/20 bg-[#12101C]/95 p-6 text-white shadow-[0_28px_80px_rgba(0,0,0,0.82)] backdrop-blur-xl"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-400">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-300">
                     About Game
                   </p>
                   <h2
                     id="about-game-title"
-                    className="mt-1 text-2xl font-semibold tracking-tight text-white"
+                    className="font-arcade-display mt-1 text-2xl tracking-[0.06em] text-white"
                   >
                     {aboutGame.title}
                   </h2>
@@ -436,7 +668,8 @@ export default function ArcadeHub() {
                   type="button"
                   onClick={() => setAboutGame(null)}
                   aria-label="Close about dialog"
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-white/80 transition-colors hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  title="Close"
+                  className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                 >
                   <CloseIcon />
                 </button>
@@ -444,28 +677,28 @@ export default function ArcadeHub() {
 
               <div className="mt-5 space-y-4 text-sm leading-relaxed">
                 <div>
-                  <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-white/50">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
                     Description
                   </h3>
                   <p className="mt-1.5 text-white/85">{aboutGame.description}</p>
                 </div>
 
                 <div>
-                  <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-white/50">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
                     How to Play
                   </h3>
                   <p className="mt-1.5 text-white/85">{aboutGame.howToPlay}</p>
                 </div>
 
                 <div>
-                  <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-white/50">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
                     Tech Stack
                   </h3>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {aboutGame.techStack.map((tech) => (
                       <span
                         key={tech}
-                        className="rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] text-white/90"
+                        className="rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-white/90"
                       >
                         {tech}
                       </span>
@@ -478,7 +711,7 @@ export default function ArcadeHub() {
                 <button
                   type="button"
                   onClick={() => startGame(aboutGame)}
-                  className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-5 text-sm font-bold tracking-wide text-black transition-all hover:from-amber-200 hover:to-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
                   <PlayIcon className="h-3.5 w-3.5" />
                   <span>Start Game</span>
@@ -489,7 +722,7 @@ export default function ArcadeHub() {
                     href={aboutGame.sekaiUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-4 text-sm font-medium text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-semibold text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.13] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                   >
                     <span>Sekai</span>
                     <ExternalIcon />

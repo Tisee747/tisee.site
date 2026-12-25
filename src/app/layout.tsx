@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Chakra_Petch, Geist, Geist_Mono, Russo_One } from "next/font/google";
 import BackToTop from "@/components/BackToTop";
 import Footer from "@/components/Footer";
 import NanoPixelPet from "@/components/NanoPixelPet";
@@ -16,6 +16,20 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-geist-mono",
+});
+
+const russoOne = Russo_One({
+  subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+  variable: "--font-arcade-display",
+});
+
+const chakraPetch = Chakra_Petch({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  display: "swap",
+  variable: "--font-arcade-sans",
 });
 
 const siteTitle = "Tisee | Software, Automation & AI";
@@ -49,7 +63,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geist.className} ${geist.variable} ${geistMono.variable}`}>
+    <html
+      lang="en"
+      className={`${geist.className} ${geist.variable} ${geistMono.variable} ${russoOne.variable} ${chakraPetch.variable}`}
+    >
       <body className="flex min-h-screen flex-col bg-white antialiased selection:bg-blue-100 selection:text-blue-900">
         <a
           href="#main-content"

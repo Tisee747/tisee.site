@@ -1,22 +1,46 @@
 "use client";
 
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BitCatSprite, type BitMood } from "@/components/PixelSprites";
 
 const SECTION_LINES: Record<string, string> = {
-  experience: "Tisee's work experience.",
-  capabilities: "Tools Tisee builds with.",
-  projects: "Selected software projects.",
-  contact: "Say hello to Tisee.",
+  experience:
+    "Work Experience: where Tisee built backend services, automation workflows, and web apps.",
+  capabilities:
+    "Core Stack: the languages, frameworks, and tools Tisee works with day to day.",
+  projects:
+    "Featured Projects: selected software and AI builds you can inspect in detail.",
+  contact:
+    "Reach Out: want to collaborate or hire Tisee? Email and social links are right here.",
 };
 
+const TOP_RETURN_LINE =
+  "Back at the top. You can read the intro or open Tisee's resume from here.";
+
 const IDLE_LINES = [
-  "Want to play a game?",
-  "Tap me to open the arcade.",
-  "Still browsing?",
+  "Want a quick break? Click me to jump into the arcade and play WOBBLE HOP!",
+  "I guard the only doorway to Tisee's game room. Click me whenever you want to play.",
+  "Still browsing? Take your time, I will sit right here.",
 ];
+
+function DismissIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="11"
+      height="11"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+    >
+      <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" />
+    </svg>
+  );
+}
 
 export default function NanoPixelPet() {
   const pathname = usePathname();
@@ -25,105 +49,75 @@ export default function NanoPixelPet() {
 
   const isPlayPage = pathname === "/play";
 
-  const [mood, setMood] = useState<BitMood>("idle");
-  const [tailUp, setTailUp] = useState(false);
   const [line, setLine] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
-  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
 
-  const petRef = useRef<HTMLButtonElement>(null);
   const lastSectionRef = useRef<string | null>(null);
+  const visitedSectionRef = useRef(false);
   const hideTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const idleIdxRef = useRef(0);
   const introRunningRef = useRef(false);
 
-  const speak = useCallback((text: string, durationMs = 4200, nextMood?: BitMood) => {
+  const speak = useCallback((text: string, durationMs = 7200) => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
     }
     setLine(text);
-    if (nextMood) setMood(nextMood);
 
     hideTimerRef.current = window.setTimeout(() => {
       setLine(null);
-      setMood((curr) => (curr === "sleepy" ? "sleepy" : "idle"));
+      hideTimerRef.current = null;
     }, durationMs);
   }, []);
 
-  // Gentle cursor eye-tracking on desktop pointers
-  useEffect(() => {
-    if (shouldReduceMotion || isPlayPage) return;
+  const dismissLine = useCallback(() => {
+    introRunningRef.current = false;
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    setLine(null);
+  }, []);
 
-    const handlePointerMove = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
-      const el = petRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = event.clientX - cx;
-      const dy = event.clientY - cy;
-      const nx = Math.abs(dx) < 36 ? 0 : dx > 0 ? 1 : -1;
-      const ny = dy > 24 ? 1 : 0;
-
-      setEyeOffset((prev) => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }));
-    };
-
-    window.addEventListener("pointermove", handlePointerMove, { passive: true });
-    return () => window.removeEventListener("pointermove", handlePointerMove);
-  }, [shouldReduceMotion, isPlayPage]);
-
-  // Natural blink + subtle tail wag
-  useEffect(() => {
-    if (shouldReduceMotion || isPlayPage) return;
-
-    let tick = 0;
-    const interval = window.setInterval(() => {
-      tick += 1;
-      setTailUp((prev) => !prev);
-
-      if (tick % 5 === 0) {
-        setMood((curr) => {
-          if (curr !== "idle") return curr;
-          window.setTimeout(() => {
-            setMood((inner) => (inner === "blink" ? "idle" : inner));
-          }, 170);
-          return "blink";
-        });
-      }
-    }, 900);
-
-    return () => window.clearInterval(interval);
-  }, [shouldReduceMotion, isPlayPage]);
-
-  // Reliable greeting on both mobile and desktop (never skipped silently)
+  // Greeting sequence on load (reliable across mobile and desktop)
   useEffect(() => {
     if (isPlayPage) return;
 
     lastSectionRef.current = null;
+    visitedSectionRef.current = false;
     introRunningRef.current = true;
 
     if (pathname === "/projects") {
       const t = window.setTimeout(() => {
+        if (!introRunningRef.current) return;
         introRunningRef.current = false;
-        speak("Full project archive. Tap me to play games.", 4500, "happy");
-      }, 600);
+        speak(
+          "This is the full project archive. Filter by category, or click me anytime to open the arcade.",
+          7200,
+        );
+      }, 500);
       return () => window.clearTimeout(t);
     }
 
     const t1 = window.setTimeout(() => {
       if (introRunningRef.current) {
-        speak("Hi, I'm Bit.", 3600, "happy");
+        speak(
+          "Hi! I'm Bit, Tisee's site guide. Scroll around and I'll walk you through each section.",
+          5600,
+        );
       }
-    }, 650);
+    }, 500);
 
     const t2 = window.setTimeout(() => {
       if (introRunningRef.current) {
-        speak("Tap me to play Tisee's games.", 4800, "happy");
+        speak(
+          "Click me anytime to step into the arcade and play Tisee's browser games.",
+          6800,
+        );
         introRunningRef.current = false;
       }
-    }, 4400);
+    }, 6300);
 
     return () => {
       window.clearTimeout(t1);
@@ -131,7 +125,7 @@ export default function NanoPixelPet() {
     };
   }, [pathname, isPlayPage, speak]);
 
-  // Rock-solid scroll section detection (works identically on 360px mobile & desktop)
+  // Passive scroll section tracker (works identically on 360px mobile & desktop)
   useEffect(() => {
     if (pathname !== "/") return;
 
@@ -140,12 +134,17 @@ export default function NanoPixelPet() {
 
     const detectSection = () => {
       rafId = null;
+
       if (window.scrollY < 140) {
-        lastSectionRef.current = null;
+        if (visitedSectionRef.current && lastSectionRef.current !== "top") {
+          lastSectionRef.current = "top";
+          introRunningRef.current = false;
+          speak(TOP_RETURN_LINE, 6000);
+        }
         return;
       }
 
-      const pivotY = window.innerHeight * 0.48;
+      const pivotY = window.innerHeight * 0.45;
       let activeId: string | null = null;
 
       for (const id of sectionIds) {
@@ -159,12 +158,13 @@ export default function NanoPixelPet() {
       }
 
       if (!activeId || activeId === lastSectionRef.current) return;
+      visitedSectionRef.current = true;
       lastSectionRef.current = activeId;
       introRunningRef.current = false;
 
       const nextText = SECTION_LINES[activeId];
       if (nextText) {
-        speak(nextText, 3800, "idle");
+        speak(nextText, 7500);
       }
     };
 
@@ -180,21 +180,20 @@ export default function NanoPixelPet() {
     };
   }, [pathname, speak]);
 
-  // Occasional gentle idle line after 18s of stillness
+  // Occasional NPC idle line after 20s of inactivity
   useEffect(() => {
     if (isPlayPage) return;
 
     const resetIdle = () => {
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
-      setMood((curr) => (curr === "sleepy" ? "idle" : curr));
 
       idleTimerRef.current = window.setTimeout(() => {
         introRunningRef.current = false;
         const nextLine = IDLE_LINES[idleIdxRef.current % IDLE_LINES.length];
         idleIdxRef.current += 1;
-        speak(nextLine, 4200, idleIdxRef.current % 3 === 0 ? "sleepy" : "idle");
+        speak(nextLine, 6200);
         resetIdle();
-      }, 18000);
+      }, 20000);
     };
 
     resetIdle();
@@ -217,68 +216,83 @@ export default function NanoPixelPet() {
     };
   }, []);
 
-  // Arcade is standalone; Bit lives on the portfolio as the secret gateway to /play
+  // Standalone arcade hides Bit; Bit lives on the portfolio as the only doorway to /play
   if (isPlayPage) return null;
 
-  const displayText = hovered ? "Open arcade" : line;
-  const displayMood: BitMood = shouldReduceMotion ? "idle" : hovered ? "happy" : mood;
+  const displayText = hovered ? "Click me to enter the arcade!" : line;
 
   return (
     <div
-      className="pointer-events-none fixed bottom-3.5 left-3.5 z-40 flex max-w-[calc(100vw-4.5rem)] items-end gap-2 sm:bottom-5 sm:left-5 sm:max-w-xs"
-      aria-label="Bit companion"
+      className="pointer-events-none fixed bottom-3.5 left-3.5 z-40 flex flex-col items-start sm:bottom-5 sm:left-5"
+      aria-label="Bit site guide"
     >
+      <AnimatePresence mode="wait">
+        {displayText && (
+          <motion.div
+            key={displayText}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 4, scale: 0.96 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto relative mb-2.5 max-w-[min(280px,calc(100vw-2rem))] rounded-2xl rounded-bl-sm border border-zinc-200/95 bg-white/95 py-2.5 pl-3.5 pr-8 text-[13px] font-normal leading-[1.45] text-zinc-800 shadow-[0_12px_32px_rgba(9,9,11,0.12)] backdrop-blur-md sm:max-w-[300px] sm:text-[13.5px]"
+          >
+            <p className="m-0">{displayText}</p>
+
+            {!hovered && (
+              <button
+                type="button"
+                onClick={dismissLine}
+                aria-label="Dismiss guide message"
+                className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-red-500/15 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+              >
+                <DismissIcon />
+              </button>
+            )}
+
+            {/* Speech bubble tail pointing down toward Bit */}
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-[6px] left-6 h-3 w-3 rotate-45 border-b border-r border-zinc-200/95 bg-white"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <button
-        ref={petRef}
         type="button"
         onClick={() => router.push("/play")}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        aria-label="Click Bit to open Tisee Arcade"
-        title="Play games"
-        className="pointer-events-auto group relative flex h-14 w-14 shrink-0 cursor-pointer flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4 sm:h-16 sm:w-16"
+        aria-label="Click Bit to open the arcade"
+        title="Click to play games"
+        className="pointer-events-auto group relative flex h-[68px] w-[68px] shrink-0 cursor-pointer flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4 sm:h-[78px] sm:w-[78px]"
       >
         <motion.div
-          animate={shouldReduceMotion ? undefined : { y: [0, -2.5, 0] }}
+          animate={shouldReduceMotion ? undefined : { y: [0, -3, 0] }}
           transition={
             shouldReduceMotion
               ? { duration: 0 }
-              : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }
+              : { duration: 2.8, repeat: Infinity, ease: "easeInOut" }
           }
           className="transition-transform duration-200 group-hover:scale-105 group-active:scale-95"
         >
-          <BitCatSprite
-            mood={displayMood}
-            size={60}
-            eyeOffsetX={eyeOffset.x}
-            eyeOffsetY={eyeOffset.y}
-            tailUp={tailUp}
-            className="h-[52px] w-[52px] drop-shadow-[0_4px_8px_rgba(9,9,11,0.14)] sm:h-[60px] sm:w-[60px]"
+          <Image
+            src="/images/bit/bit-cat.webp"
+            alt="Bit, Tisee's pixel cat guide"
+            width={80}
+            height={80}
+            priority
+            className="h-16 w-16 select-none object-contain drop-shadow-[0_6px_12px_rgba(9,9,11,0.16)] sm:h-[74px] sm:w-[74px]"
           />
         </motion.div>
 
         <span
           aria-hidden="true"
-          className="-mt-1 h-1.5 w-8 rounded-full bg-zinc-950/15 blur-[2px]"
+          className="-mt-1 h-1.5 w-10 rounded-full bg-zinc-950/15 blur-[2px]"
         />
       </button>
-
-      <AnimatePresence mode="wait">
-        {displayText && (
-          <motion.div
-            key={displayText}
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 4, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 2, scale: 0.96 }}
-            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none mb-2 rounded-2xl rounded-bl-sm border border-zinc-200/90 bg-white/95 px-3 py-1.5 text-xs font-medium leading-snug text-zinc-800 shadow-[0_8px_24px_rgba(24,24,27,0.1)] backdrop-blur-md"
-          >
-            {displayText}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

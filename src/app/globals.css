@@ -40,10 +40,29 @@ html {
   color: #71717A;
 }
 
-/* Subtle obsidian dot-grid texture for the /play Arcade world. */
-.arcade-dot-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 22px 22px;
+/* Arcade display & UI typography scoped strictly to /play. */
+.font-arcade-display {
+  font-family: var(--font-arcade-display), var(--font-geist-sans), sans-serif;
+}
+
+.font-arcade-sans {
+  font-family: var(--font-arcade-sans), var(--font-geist-sans), sans-serif;
+}
+
+@keyframes arcade-ambient-breathe {
+  0%,
+  100% {
+    opacity: 0.34;
+  }
+
+  50% {
+    opacity: 0.56;
+  }
+}
+
+.arcade-ambient-glow {
+  animation: arcade-ambient-breathe 7.5s ease-in-out infinite;
+  will-change: opacity;
 }
 
 /* The hero motion sits on a literal white canvas; only the strokes carry tone. */
@@ -167,7 +186,8 @@ html {
   .tisee-flow-canvas,
   .tisee-flow-canvas-secondary,
   .tisee-tech-marquee,
-  .tisee-section-artwork-motion {
+  .tisee-section-artwork-motion,
+  .arcade-ambient-glow {
     animation: none !important;
     will-change: auto;
   }

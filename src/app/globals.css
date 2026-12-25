@@ -17,21 +17,14 @@
 html,
 body {
   margin: 0;
-  background-color: #FFFFFF !important;
-  background-image: none !important;
+  background-color: #FFFFFF;
+  background-image: none;
 }
 
 body {
   min-height: 100vh;
-  background-color: var(--background) !important;
+  background-color: var(--background);
   color: var(--foreground);
-}
-
-main,
-section,
-footer,
-nav {
-  background-color: #FFFFFF;
 }
 
 html {
@@ -40,11 +33,17 @@ html {
 
 /* Keep secondary copy readable without flattening the hierarchy. */
 .text-zinc-500 {
-  color: #52525B !important;
+  color: #52525B;
 }
 
 .text-zinc-400 {
-  color: #71717A !important;
+  color: #71717A;
+}
+
+/* Subtle obsidian dot-grid texture for the /play Arcade world. */
+.arcade-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 /* The hero motion sits on a literal white canvas; only the strokes carry tone. */

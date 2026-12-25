@@ -3,108 +3,22 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BitRobotSprite, type BitRobotMood } from "@/components/PixelSprites";
+import { BitCompanionSprite, type BitMood } from "@/components/PixelSprites";
 
-interface BitMessage {
-  id: string;
-  tag: string;
-  text: string;
-  ctaHint?: string;
-  mood: BitRobotMood;
-}
-
-const INTRO_SEQUENCE: BitMessage[] = [
-  {
-    id: "intro-1",
-    tag: "Hello",
-    text: "Hi, welcome! I'm Bit — Tisee's personal assistant.",
-    mood: "wave",
-  },
-  {
-    id: "intro-2",
-    tag: "Guide",
-    text: "I'll accompany you as you surf through Tisee's portfolio and point out each stop.",
-    mood: "talking",
-  },
-  {
-    id: "intro-3",
-    tag: "Secret Warp",
-    text: "Psst… click me anytime to warp straight into Tisee's Playables & Games page!",
-    ctaHint: "Tap Bit to launch →",
-    mood: "excited",
-  },
-];
-
-const HOME_SECTION_LINES: Record<string, BitMessage> = {
-  hero: {
-    id: "sec-hero",
-    tag: "Overview",
-    text: "Quick intro up top — GPA 3.66, 10+ builds, and a direct button to grab Tisee's resume.",
-    mood: "idle",
-  },
-  experience: {
-    id: "sec-experience",
-    tag: "Experience",
-    text: "This is Tisee's work timeline — from Lensza content ops & Indicator data QA to Medusa's virtual-world games.",
-    mood: "talking",
-  },
-  capabilities: {
-    id: "sec-capabilities",
-    tag: "Tech Stack",
-    text: "The toolkit under the hood: Python, Next.js, FastAPI, Flutter, PostgreSQL, and cloud infra.",
-    mood: "curious",
-  },
-  "play-lab-callout": {
-    id: "sec-play-callout",
-    tag: "Playables",
-    text: "Ooh, my favorite spot! Click me (or that card) to jump right into Tisee's interactive games.",
-    ctaHint: "Tap Bit to play →",
-    mood: "excited",
-  },
-  projects: {
-    id: "sec-projects",
-    tag: "Projects",
-    text: "Selected highlights! Swipe or tap the arrows, then click any active card to open the repo or live demo.",
-    mood: "talking",
-  },
-  contact: {
-    id: "sec-contact",
-    tag: "Contact",
-    text: "Hiring or planning a collab? Email, LinkedIn, GitHub, or WhatsApp — Tisee replies fast!",
-    mood: "wave",
-  },
+const SECTION_WHISPERS: Record<string, string> = {
+  experience: "work timeline",
+  capabilities: "tools & stack",
+  projects: "selected builds",
+  contact: "say hi to tisee",
 };
 
-const IDLE_NPC_LINES: BitMessage[] = [
-  {
-    id: "idle-1",
-    tag: "Idle Thought",
-    text: "Still looking around? Clicking me warps you straight to Tisee's game arcade… just saying.",
-    ctaHint: "Tap Bit to play →",
-    mood: "curious",
-  },
-  {
-    id: "idle-2",
-    tag: "Fun Fact",
-    text: "Fun fact: Tisee built anti-cheat racing and AI NPCs inside a 3D virtual world.",
-    mood: "talking",
-  },
-  {
-    id: "idle-3",
-    tag: "Signal Check",
-    text: "Beep boop. My pixel antenna detects good vibes — ready for a 60-second playable break?",
-    ctaHint: "Tap Bit to play →",
-    mood: "excited",
-  },
-  {
-    id: "idle-4",
-    tag: "Standby",
-    text: "Just chilling on my bottom-left perch… zZz. Scroll anywhere and I'll wake right up!",
-    mood: "sleepy",
-  },
+const IDLE_WHISPERS = [
+  "wanna play a game?",
+  "tap me for arcade",
+  "zzz",
 ];
 
-const INTRO_STORAGE_KEY = "tisee_bit_intro_seen_v1";
+const INTRO_KEY = "tisee_bit_intro_v2";
 
 export default function NanoPixelPet() {
   const pathname = usePathname();
@@ -112,182 +26,126 @@ export default function NanoPixelPet() {
   const shouldReduceMotion = useReducedMotion();
 
   const isPlayPage = pathname === "/play";
-  const isProjectsPage = pathname === "/projects";
 
-  const [bubbleMuted, setBubbleMuted] = useState(false);
-  const [bubbleVisible, setBubbleVisible] = useState(true);
-  const [isTyping, setIsTyping] = useState(false);
-  const [activeMessage, setActiveMessage] = useState<BitMessage | null>(null);
-  const [mood, setMood] = useState<BitRobotMood>("wave");
-  const [mouthOpen, setMouthOpen] = useState(false);
-  const [warping, setWarping] = useState(false);
+  const [mood, setMood] = useState<BitMood>("idle");
+  const [whisper, setWhisper] = useState<string | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
 
-  const introFinishedRef = useRef(false);
+  const petRef = useRef<HTMLButtonElement>(null);
   const lastSectionRef = useRef<string | null>(null);
-  const idleCountRef = useRef(0);
-  const typingTimerRef = useRef<number | null>(null);
-  const hideBubbleTimerRef = useRef<number | null>(null);
+  const whisperTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
-  const introTimersRef = useRef<number[]>([]);
+  const idleIdxRef = useRef(0);
+  const introActiveRef = useRef(false);
 
-  const clearIntroTimers = useCallback(() => {
-    introTimersRef.current.forEach((t) => window.clearTimeout(t));
-    introTimersRef.current = [];
-  }, []);
-
-  const scheduleAutoHide = useCallback((durationMs = 7000) => {
-    if (hideBubbleTimerRef.current !== null) {
-      window.clearTimeout(hideBubbleTimerRef.current);
+  const showWhisper = useCallback((text: string, durationMs = 3200, nextMood?: BitMood) => {
+    if (whisperTimerRef.current !== null) {
+      window.clearTimeout(whisperTimerRef.current);
     }
-    hideBubbleTimerRef.current = window.setTimeout(() => {
-      setBubbleVisible(false);
+    setWhisper(text);
+    if (nextMood) setMood(nextMood);
+
+    whisperTimerRef.current = window.setTimeout(() => {
+      setWhisper(null);
+      setMood((curr) => (curr === "sleepy" ? "sleepy" : "idle"));
     }, durationMs);
   }, []);
 
-  const deliverMessage = useCallback(
-    (msg: BitMessage, instant = false, autoHideMs = 7000) => {
-      if (typingTimerRef.current !== null) {
-        window.clearTimeout(typingTimerRef.current);
-      }
-
-      setBubbleVisible(true);
-
-      if (instant || shouldReduceMotion) {
-        setIsTyping(false);
-        setActiveMessage(msg);
-        setMood(msg.mood);
-        scheduleAutoHide(autoHideMs);
-        return;
-      }
-
-      setIsTyping(true);
-      setMood("talking");
-      typingTimerRef.current = window.setTimeout(() => {
-        setIsTyping(false);
-        setActiveMessage(msg);
-        setMood(msg.mood);
-        scheduleAutoHide(autoHideMs);
-      }, 280);
-    },
-    [shouldReduceMotion, scheduleAutoHide],
-  );
-
-  // Subtle pixel blink + talking mouth animation loop
+  // Gentle cursor eye-tracking (ambient Codex/Oneko life without moving the sprite)
   useEffect(() => {
     if (shouldReduceMotion) return;
 
-    let tick = 0;
-    const interval = window.setInterval(() => {
-      tick += 1;
-      setMouthOpen((open) => !open);
+    const handlePointerMove = (event: PointerEvent) => {
+      const el = petRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = event.clientX - cx;
+      const dy = event.clientY - cy;
+      const nx = Math.abs(dx) < 36 ? 0 : dx > 0 ? 1 : -1;
+      const ny = Math.abs(dy) < 36 ? 0 : dy > 0 ? 1 : -1;
 
-      if (tick % 11 === 0) {
-        setMood((current) => (current === "idle" ? "blink" : current));
+      setEyeOffset((prev) => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }));
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    return () => window.removeEventListener("pointermove", handlePointerMove);
+  }, [shouldReduceMotion]);
+
+  // Occasional natural blink
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+
+    const interval = window.setInterval(() => {
+      setMood((curr) => {
+        if (curr !== "idle") return curr;
         window.setTimeout(() => {
-          setMood((current) => (current === "blink" ? "idle" : current));
-        }, 180);
-      }
-    }, 340);
+          setMood((inner) => (inner === "blink" ? "idle" : inner));
+        }, 160);
+        return "blink";
+      });
+    }, 4200);
 
     return () => window.clearInterval(interval);
   }, [shouldReduceMotion]);
 
-  // Route-aware greeting & first-visit intro tour
+  // Brief, unobtrusive first-visit intro (2 short whispers max, then quiet)
   useEffect(() => {
-    clearIntroTimers();
     lastSectionRef.current = null;
+    if (whisperTimerRef.current !== null) {
+      window.clearTimeout(whisperTimerRef.current);
+    }
 
     if (isPlayPage) {
-      introFinishedRef.current = true;
       const t = window.setTimeout(() => {
-        deliverMessage(
-          {
-            id: "route-play",
-            tag: "Arcade Mode",
-            text: "Welcome to Tisee's Play Lab! Try the 60s QA mini-game — click me anytime to head back to the portfolio.",
-            ctaHint: "Tap Bit → Home",
-            mood: "excited",
-          },
-          true,
-        );
-      }, 150);
-      introTimersRef.current.push(t);
-      return clearIntroTimers;
+        showWhisper("arcade mode · tap to go home", 3200, "happy");
+      }, 300);
+      return () => window.clearTimeout(t);
     }
 
-    if (isProjectsPage) {
-      introFinishedRef.current = true;
-      const t = window.setTimeout(() => {
-        deliverMessage(
-          {
-            id: "route-projects",
-            tag: "Archive",
-            text: "This is the full Project Archive! Filter by AI/ML, Fullstack, Mobile, or Backend — or click me to play games.",
-            ctaHint: "Tap Bit to play →",
-            mood: "talking",
-          },
-          true,
-        );
-      }, 150);
-      introTimersRef.current.push(t);
-      return clearIntroTimers;
-    }
-
-    // Home route: check if visitor already saw the 3-step intro this session
-    let alreadyIntroduced = false;
+    let seenIntro = false;
     try {
-      alreadyIntroduced = window.sessionStorage.getItem(INTRO_STORAGE_KEY) === "1";
+      seenIntro = window.sessionStorage.getItem(INTRO_KEY) === "1";
     } catch {
-      alreadyIntroduced = false;
+      seenIntro = false;
     }
 
-    if (alreadyIntroduced) {
-      introFinishedRef.current = true;
-      const t = window.setTimeout(() => {
-        deliverMessage(
-          {
-            id: "welcome-back",
-            tag: "Welcome Back",
-            text: "Back on the main deck! Scroll around for a quick tour, or click me anytime to warp to the Play Lab.",
-            ctaHint: "Tap Bit to play →",
-            mood: "wave",
-          },
-          true,
-        );
-      }, 180);
-      introTimersRef.current.push(t);
-      return clearIntroTimers;
+    if (seenIntro || pathname !== "/") {
+      const t = window.setTimeout(() => setWhisper(null), 0);
+      return () => window.clearTimeout(t);
     }
 
-    introFinishedRef.current = false;
+    introActiveRef.current = true;
     const t1 = window.setTimeout(() => {
-      deliverMessage(INTRO_SEQUENCE[0], true);
-    }, 550);
+      showWhisper("hi, i'm bit", 2400, "wave");
+    }, 650);
+
     const t2 = window.setTimeout(() => {
-      if (!introFinishedRef.current) deliverMessage(INTRO_SEQUENCE[1]);
-    }, 4200);
-    const t3 = window.setTimeout(() => {
-      if (!introFinishedRef.current) {
-        deliverMessage(INTRO_SEQUENCE[2]);
-        introFinishedRef.current = true;
+      if (introActiveRef.current) {
+        showWhisper("tap me to play games", 3400, "happy");
+        introActiveRef.current = false;
         try {
-          window.sessionStorage.setItem(INTRO_STORAGE_KEY, "1");
+          window.sessionStorage.setItem(INTRO_KEY, "1");
         } catch {
-          // ignore storage blocks
+          // ignore
         }
       }
-    }, 8400);
+    }, 3300);
 
-    introTimersRef.current = [t1, t2, t3];
-    return clearIntroTimers;
-  }, [pathname, isPlayPage, isProjectsPage, clearIntroTimers, deliverMessage]);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [pathname, isPlayPage, showWhisper]);
 
-  // Scroll-aware section guide on Homepage via IntersectionObserver
+  // Quiet scroll-aware micro-nudges on Homepage
   useEffect(() => {
-    if (pathname !== "/" || bubbleMuted) return;
+    if (pathname !== "/") return;
 
-    const sectionIds = Object.keys(HOME_SECTION_LINES);
-    const elements = sectionIds
+    const ids = Object.keys(SECTION_WHISPERS);
+    const elements = ids
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => Boolean(el));
 
@@ -296,266 +154,193 @@ export default function NanoPixelPet() {
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
-          .filter((entry) => entry.isIntersecting)
+          .filter((e) => e.isIntersecting)
           .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
 
         if (!visible.length) return;
-        const targetId = visible[0].target.id;
+        const id = visible[0].target.id;
 
-        // Don't interrupt the initial top-of-page intro before user scrolls past hero
-        if (!introFinishedRef.current && targetId === "hero") return;
+        if (lastSectionRef.current === id) return;
+        lastSectionRef.current = id;
+        introActiveRef.current = false;
 
-        if (targetId !== "hero" && !introFinishedRef.current) {
-          introFinishedRef.current = true;
-          clearIntroTimers();
-          try {
-            window.sessionStorage.setItem(INTRO_STORAGE_KEY, "1");
-          } catch {
-            // ignore
-          }
+        try {
+          window.sessionStorage.setItem(INTRO_KEY, "1");
+        } catch {
+          // ignore
         }
 
-        if (lastSectionRef.current === targetId) return;
-        lastSectionRef.current = targetId;
-
-        const nextLine = HOME_SECTION_LINES[targetId];
-        if (nextLine) {
-          deliverMessage(nextLine);
+        const line = SECTION_WHISPERS[id];
+        if (line) {
+          showWhisper(line, 2800, "idle");
         }
       },
       {
-        rootMargin: "-25% 0px -35% 0px",
-        threshold: [0.2, 0.45, 0.7],
+        rootMargin: "-30% 0px -38% 0px",
+        threshold: [0.25, 0.55],
       },
     );
 
     elements.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [pathname, bubbleMuted, clearIntroTimers, deliverMessage]);
+  }, [pathname, showWhisper]);
 
-  // Idle NPC chatter when user stops scrolling/interacting for 15s
+  // Subtle idle nudge only after 26 seconds of stillness (never spammy)
   useEffect(() => {
-    if (bubbleMuted || isPlayPage) return;
+    if (isPlayPage) return;
 
-    const scheduleIdle = () => {
-      if (idleTimerRef.current !== null) {
-        window.clearTimeout(idleTimerRef.current);
-      }
+    const resetIdle = () => {
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+      setMood((curr) => (curr === "sleepy" ? "idle" : curr));
+
       idleTimerRef.current = window.setTimeout(() => {
-        introFinishedRef.current = true;
-        const line = IDLE_NPC_LINES[idleCountRef.current % IDLE_NPC_LINES.length];
-        idleCountRef.current += 1;
-        deliverMessage(line);
-        scheduleIdle();
-      }, 15000);
+        const nextLine = IDLE_WHISPERS[idleIdxRef.current % IDLE_WHISPERS.length];
+        idleIdxRef.current += 1;
+        showWhisper(nextLine, 3400, nextLine === "zzz" ? "sleepy" : "idle");
+        resetIdle();
+      }, 26000);
     };
 
-    const handleActivity = () => {
-      scheduleIdle();
-    };
-
-    scheduleIdle();
-    window.addEventListener("scroll", handleActivity, { passive: true });
-    window.addEventListener("pointerdown", handleActivity, { passive: true });
-    window.addEventListener("keydown", handleActivity, { passive: true });
+    resetIdle();
+    window.addEventListener("scroll", resetIdle, { passive: true });
+    window.addEventListener("pointerdown", resetIdle, { passive: true });
+    window.addEventListener("keydown", resetIdle, { passive: true });
 
     return () => {
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
-      window.removeEventListener("scroll", handleActivity);
-      window.removeEventListener("pointerdown", handleActivity);
-      window.removeEventListener("keydown", handleActivity);
+      window.removeEventListener("scroll", resetIdle);
+      window.removeEventListener("pointerdown", resetIdle);
+      window.removeEventListener("keydown", resetIdle);
     };
-  }, [bubbleMuted, isPlayPage, deliverMessage]);
+  }, [isPlayPage, showWhisper]);
 
   useEffect(() => {
     return () => {
-      clearIntroTimers();
-      if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
-      if (hideBubbleTimerRef.current !== null) window.clearTimeout(hideBubbleTimerRef.current);
+      if (whisperTimerRef.current !== null) window.clearTimeout(whisperTimerRef.current);
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
     };
-  }, [clearIntroTimers]);
+  }, []);
 
-  const handleWarpClick = () => {
-    if (warping) return;
-    setWarping(true);
-    setMood("excited");
-    clearIntroTimers();
-    introFinishedRef.current = true;
+  const handleClick = () => {
+    introActiveRef.current = false;
     try {
-      window.sessionStorage.setItem(INTRO_STORAGE_KEY, "1");
+      window.sessionStorage.setItem(INTRO_KEY, "1");
     } catch {
       // ignore
     }
-
-    const destination = isPlayPage ? "/" : "/play";
-    setBubbleVisible(true);
-    setActiveMessage({
-      id: "warp-now",
-      tag: isPlayPage ? "Returning" : "Warping",
-      text: isPlayPage ? "Heading back to Tisee's portfolio…" : "Launching Tisee's Playables Lab…",
-      mood: "excited",
-    });
-
-    window.setTimeout(() => {
-      setWarping(false);
-      router.push(destination);
-    }, 220);
+    router.push(isPlayPage ? "/" : "/play");
   };
+
+  const activeText = hovered
+    ? isPlayPage
+      ? "back to portfolio"
+      : "open arcade"
+    : whisper;
+
+  const displayMood: BitMood = shouldReduceMotion
+    ? "idle"
+    : hovered
+      ? "happy"
+      : mood;
 
   return (
     <div
-      className="pointer-events-none fixed bottom-3.5 left-3.5 z-40 flex max-w-[calc(100vw-5.5rem)] flex-col items-start gap-2 sm:bottom-5 sm:left-5 sm:max-w-[300px]"
-      aria-label="Bit personal assistant"
+      className={
+        isPlayPage
+          ? "pointer-events-none fixed bottom-5 left-5 z-40 hidden items-center gap-2.5 sm:flex"
+          : "pointer-events-none fixed bottom-4 left-4 z-40 flex items-center gap-2.5 sm:bottom-6 sm:left-6"
+      }
+      aria-label="Bit companion"
     >
-      {/* WhatsApp / Telegram-style crisp chat bubble */}
+      {/* Free-floating Bit sprite — ZERO box, ZERO border frame, rock-solid hitbox */}
+      <button
+        ref={petRef}
+        type="button"
+        onClick={handleClick}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        aria-label={isPlayPage ? "Click Bit to return to portfolio" : "Click Bit to open Tisee Arcade"}
+        title={isPlayPage ? "Back to portfolio" : "Open Tisee Arcade"}
+        className="pointer-events-auto group relative flex h-14 w-14 cursor-pointer flex-col items-center justify-center bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-4 sm:h-16 sm:w-16"
+      >
+        <motion.div
+          animate={
+            shouldReduceMotion
+              ? undefined
+              : {
+                  y: [0, -4, 0],
+                }
+          }
+          transition={
+            shouldReduceMotion
+              ? { duration: 0 }
+              : {
+                  duration: 2.8,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }
+          }
+          className="transition-transform duration-200 group-hover:scale-110 group-active:scale-95"
+        >
+          <BitCompanionSprite
+            mood={displayMood}
+            size={52}
+            eyeOffsetX={eyeOffset.x}
+            eyeOffsetY={eyeOffset.y}
+            darkSurface={isPlayPage}
+            className="h-12 w-12 drop-shadow-[0_6px_12px_rgba(9,9,11,0.16)] sm:h-[54px] sm:w-[54px]"
+          />
+        </motion.div>
+
+        {/* Subtle elliptical floor shadow beneath floating Bit */}
+        <motion.span
+          aria-hidden="true"
+          animate={
+            shouldReduceMotion
+              ? undefined
+              : {
+                  scaleX: [1, 0.78, 1],
+                  opacity: [0.22, 0.12, 0.22],
+                }
+          }
+          transition={
+            shouldReduceMotion
+              ? { duration: 0 }
+              : {
+                  duration: 2.8,
+                  repeat: Infinity,
+                  ease: "easeInOut",
+                }
+          }
+          className={
+            isPlayPage
+              ? "mt-0.5 h-1.5 w-7 rounded-full bg-amber-400/50 blur-[2px]"
+              : "mt-0.5 h-1.5 w-7 rounded-full bg-zinc-950/30 blur-[2px]"
+          }
+        />
+      </button>
+
+      {/* Ultra-minimal whisper pill beside Bit (auto-fades, zero clutter) */}
       <AnimatePresence mode="wait">
-        {!bubbleMuted && bubbleVisible && (isTyping || activeMessage) && (
-          <motion.div
-            key={isTyping ? "typing" : activeMessage?.id}
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 8, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={shouldReduceMotion ? undefined : { opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+        {activeText && (
+          <motion.span
+            key={activeText}
+            initial={shouldReduceMotion ? false : { opacity: 0, x: -6, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, x: -4, scale: 0.96 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className="pointer-events-auto relative rounded-2xl rounded-bl-sm border border-zinc-200/90 bg-white/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(24,24,27,0.11)] backdrop-blur-md"
+            className={
+              isPlayPage
+                ? "pointer-events-none rounded-full border border-white/15 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium tracking-tight text-zinc-100 shadow-lg backdrop-blur-md"
+                : "pointer-events-none rounded-full border border-zinc-200/80 bg-white/90 px-3 py-1.5 text-xs font-medium tracking-tight text-zinc-800 shadow-[0_6px_20px_rgba(24,24,27,0.08)] backdrop-blur-md"
+            }
           >
-            {/* Bubble header like Telegram/WhatsApp assistant */}
-            <div className="mb-1 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-600" aria-hidden="true" />
-                <span className="text-[11px] font-semibold text-zinc-950">Bit</span>
-                {!isTyping && activeMessage?.tag && (
-                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                    · {activeMessage.tag}
-                  </span>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setBubbleMuted(true);
-                }}
-                aria-label="Hide Bit chat bubble"
-                title="Hide chat bubble"
-                className="-mr-1 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-              >
-                <span aria-hidden="true" className="text-xs leading-none">
-                  ×
-                </span>
-              </button>
-            </div>
-
-            {isTyping ? (
-              <div className="flex items-center gap-1 py-1" aria-label="Bit is typing">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:0ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:120ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:240ms]" />
-              </div>
-            ) : (
-              <>
-                <p className="text-xs leading-relaxed text-zinc-700 sm:text-[13px]">
-                  {activeMessage?.text}
-                </p>
-                {activeMessage?.ctaHint && (
-                  <button
-                    type="button"
-                    onClick={handleWarpClick}
-                    className="mt-1.5 inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] font-semibold text-blue-600 transition-colors hover:text-blue-700 focus-visible:outline-none focus-visible:underline"
-                  >
-                    {activeMessage.ctaHint}
-                  </button>
-                )}
-              </>
-            )}
-
-            {/* Clean subtle chat tail */}
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-1.5 left-5 h-3 w-3 rotate-45 border-b border-r border-zinc-200/90 bg-white/95"
-            />
-          </motion.div>
+            {activeText}
+          </motion.span>
         )}
       </AnimatePresence>
-
-      {/* Bigger, unmistakable Bit pixel-robot button (stationary hitbox + animated inner sprite) */}
-      <div className="pointer-events-auto flex items-end gap-2">
-        <button
-          type="button"
-          onClick={handleWarpClick}
-          onMouseEnter={() => {
-            if (!warping) {
-              setMood("excited");
-              if (!bubbleMuted && activeMessage) {
-                setBubbleVisible(true);
-                scheduleAutoHide(6500);
-              }
-            }
-          }}
-          onMouseLeave={() => {
-            if (!warping) setMood(activeMessage?.mood ?? "idle");
-          }}
-          aria-label={
-            isPlayPage
-              ? "Click Bit to return to Tisee portfolio home"
-              : "Click Bit to open Tisee Playables & Games page"
-          }
-          title={isPlayPage ? "Back to Portfolio" : "Click Bit to open Games Page"}
-          className="group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-zinc-950 bg-white shadow-[0_10px_28px_rgba(24,24,27,0.16)] transition-[transform,box-shadow] duration-200 hover:scale-105 hover:shadow-[0_14px_34px_rgba(37,99,235,0.22)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 sm:h-16 sm:w-16"
-        >
-          <motion.div
-            animate={shouldReduceMotion ? undefined : { y: [0, -2.5, 0] }}
-            transition={
-              shouldReduceMotion
-                ? { duration: 0 }
-                : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }
-            }
-            className="flex items-center justify-center"
-          >
-            <BitRobotSprite
-              mood={shouldReduceMotion ? "idle" : mood}
-              size={48}
-              mouthOpen={mouthOpen}
-              className="h-11 w-11 sm:h-[52px] sm:w-[52px]"
-            />
-          </motion.div>
-
-          {/* Tiny live online indicator dot */}
-          <span
-            aria-hidden="true"
-            className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-white bg-blue-600"
-          />
-        </button>
-
-        {bubbleMuted && (
-          <button
-            type="button"
-            onClick={() => {
-              setBubbleMuted(false);
-              deliverMessage(
-                {
-                  id: `unmute-${Date.now()}`,
-                  tag: "Online",
-                  text: isPlayPage
-                    ? "Bit back online! Click me anytime to jump back to the portfolio."
-                    : "Bit back online! Scroll to continue the tour, or click me to launch games.",
-                  ctaHint: isPlayPage ? "Tap Bit → Home" : "Tap Bit to play →",
-                  mood: "wave",
-                },
-                true,
-              );
-            }}
-            aria-label="Show Bit chat bubble"
-            title="Show Bit messages"
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-zinc-200 bg-white/95 px-2.5 font-mono text-[10px] font-medium text-zinc-600 shadow-sm backdrop-blur-sm transition-colors hover:border-zinc-400 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-          >
-            <span>Chat</span>
-          </button>
-        )}
-      </div>
     </div>
   );
 }

@@ -3,7 +3,6 @@ import Link from "next/link";
 import CapabilitiesSection from "@/components/CapabilitiesSection";
 import ExperienceSection from "@/components/ExperienceSection";
 import { FadeIn } from "@/components/FadeIn";
-import { PixelBadgeArt } from "@/components/PixelSprites";
 import ProjectsList from "@/components/ProjectsList";
 import SectionArtwork from "@/components/SectionArtwork";
 
@@ -63,7 +62,7 @@ export default function Home() {
             <FadeIn delay={0.2}>
               <p className="mx-auto mt-5 max-w-xl text-base leading-[1.65] text-zinc-600 sm:text-lg md:mx-0 md:mt-6 md:text-xl">
                 <span className="block text-zinc-900">I turn ideas into working software.</span>
-                <span className="mt-1.5 block">Focused on backend development, automation, AI, and interactive playables.</span>
+                <span className="mt-1.5 block">Focused on backend development, automation, AI, and playable games.</span>
               </p>
             </FadeIn>
 
@@ -78,11 +77,10 @@ export default function Home() {
                   View Resume
                 </a>
                 <Link
-                  href="/play"
-                  className="group inline-flex min-h-12 items-center gap-2 rounded-full border border-zinc-200 bg-white px-6 text-sm font-medium text-zinc-900 transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
+                  href="/#projects"
+                  className="group inline-flex min-h-12 items-center gap-2 rounded-full border border-zinc-200 bg-white px-7 text-sm font-medium text-zinc-900 transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600" aria-hidden="true" />
-                  Play &amp; Ops Lab
+                  View Work
                   <ExternalArrowIcon />
                 </Link>
               </div>
@@ -130,40 +128,53 @@ export default function Home() {
       <ExperienceSection />
       <CapabilitiesSection />
 
-      {/* Subtle, high-craft Interactive Playables & Content Ops Callout */}
-      <section
-        id="play-lab-callout"
-        className="flex w-full justify-center bg-white px-6 pb-4 pt-12 md:px-12 md:pt-16"
-      >
+      {/* Intriguing Dark Obsidian Arcade Portal Teaser */}
+      <section className="flex w-full justify-center bg-white px-6 pb-4 pt-12 md:px-12 md:pt-16">
         <FadeIn className="w-full max-w-6xl">
-          <div className="flex flex-col gap-6 rounded-[1.75rem] border border-zinc-200 bg-zinc-50/70 p-6 transition-colors hover:border-zinc-300 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-start gap-4 sm:gap-5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-white shadow-sm sm:h-14 sm:w-14">
-                <PixelBadgeArt kind="gamepad" size={30} />
+          <Link
+            href="/play"
+            className="group relative flex flex-col gap-6 overflow-hidden rounded-[1.75rem] border border-zinc-900 bg-[#07070B] p-6 text-white shadow-[0_24px_60px_rgba(9,9,11,0.14)] transition-transform duration-300 hover:-translate-y-0.5 sm:flex-row sm:items-center sm:justify-between sm:p-8"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-70"
+              style={{
+                background:
+                  "radial-gradient(420px circle at 12% 50%, rgba(168,85,247,0.22), transparent 65%), radial-gradient(360px circle at 88% 50%, rgba(245,158,11,0.16), transparent 65%)",
+              }}
+            />
+
+            <div className="relative z-10 flex items-center gap-5">
+              <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-zinc-950 shadow-lg">
+                <Image
+                  src="/images/games/wobble-hop-cover.webp"
+                  alt="WOBBLE HOP! cover art"
+                  fill
+                  sizes="56px"
+                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                />
               </div>
+
               <div className="min-w-0">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-600">
-                  Interactive Lab · Playables &amp; Content Ops
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-400">
+                  Tisee Arcade · Playable Now
                 </p>
-                <h2 className="mt-1.5 text-2xl font-medium tracking-tight text-zinc-950 sm:text-3xl">
-                  Play &ldquo;Tag or Flag!&rdquo; &amp; explore my Content Ops QA sheet.
+                <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                  Play WOBBLE HOP! in your browser.
                 </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-600 sm:text-base">
-                  A 60-second playable moderation mini-game, a 25-playable tagging taxonomy sheet, metadata cleanup diffs, and edge-case rulings.
+                <p className="mt-1 text-sm text-zinc-400">
+                  Step into the dark arcade room and try my original HTML5 games.
                 </p>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center">
-              <Link
-                href="/play"
-                className="group inline-flex min-h-12 items-center gap-2 rounded-full bg-zinc-950 px-6 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
-              >
-                Open Play Lab
+            <div className="relative z-10 flex shrink-0 items-center">
+              <span className="inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-400 px-6 text-sm font-semibold text-zinc-950 transition-colors group-hover:bg-amber-300">
+                Enter Arcade
                 <ExternalArrowIcon />
-              </Link>
+              </span>
             </div>
-          </div>
+          </Link>
         </FadeIn>
       </section>
 

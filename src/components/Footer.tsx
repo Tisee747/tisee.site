@@ -1,3 +1,6 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import SectionArtwork from "@/components/SectionArtwork";
 
 const contacts = [
@@ -45,6 +48,17 @@ const contacts = [
 ];
 
 export default function Footer() {
+  const pathname = usePathname();
+
+  // Keep the Dark Obsidian Arcade 100% dark with a sleek minimal footer bar
+  if (pathname === "/play") {
+    return (
+      <footer className="w-full border-t border-white/10 bg-[#07070B] py-6 text-center font-mono text-[11px] text-zinc-500">
+        <span>&copy; 2026 Tisee Arcade · Built with HTML5 &amp; Next.js</span>
+      </footer>
+    );
+  }
+
   return (
     <footer
       className="relative mt-auto w-full scroll-mt-20 overflow-hidden bg-white pb-10 pt-10 md:pt-12 lg:pt-14"

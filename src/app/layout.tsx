@@ -58,7 +58,7 @@ export default function RootLayout({
           Skip to main content
         </a>
         <Navbar />
-        <main id="main-content" className="flex w-full flex-grow flex-col bg-white">
+        <main id="main-content" className="flex w-full flex-grow flex-col">
           {children}
         </main>
         <Footer />

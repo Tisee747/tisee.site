@@ -62,7 +62,7 @@ export default function Home() {
             <FadeIn delay={0.2}>
               <p className="mx-auto mt-5 max-w-xl text-base leading-[1.65] text-zinc-600 sm:text-lg md:mx-0 md:mt-6 md:text-xl">
                 <span className="block text-zinc-900">I turn ideas into working software.</span>
-                <span className="mt-1.5 block">Focused on backend development, automation, AI, and playable games.</span>
+                <span className="mt-1.5 block">Focused on backend development, automation, and AI.</span>
               </p>
             </FadeIn>
 
@@ -127,57 +127,6 @@ export default function Home() {
 
       <ExperienceSection />
       <CapabilitiesSection />
-
-      {/* Intriguing Dark Obsidian Arcade Portal Teaser */}
-      <section className="flex w-full justify-center bg-white px-6 pb-4 pt-12 md:px-12 md:pt-16">
-        <FadeIn className="w-full max-w-6xl">
-          <Link
-            href="/play"
-            className="group relative flex flex-col gap-6 overflow-hidden rounded-[1.75rem] border border-zinc-900 bg-[#07070B] p-6 text-white shadow-[0_24px_60px_rgba(9,9,11,0.14)] transition-transform duration-300 hover:-translate-y-0.5 sm:flex-row sm:items-center sm:justify-between sm:p-8"
-          >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 opacity-70"
-              style={{
-                background:
-                  "radial-gradient(420px circle at 12% 50%, rgba(168,85,247,0.22), transparent 65%), radial-gradient(360px circle at 88% 50%, rgba(245,158,11,0.16), transparent 65%)",
-              }}
-            />
-
-            <div className="relative z-10 flex items-center gap-5">
-              <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-zinc-950 shadow-lg">
-                <Image
-                  src="/images/games/wobble-hop-cover.webp"
-                  alt="WOBBLE HOP! cover art"
-                  fill
-                  sizes="56px"
-                  className="object-cover transition-transform duration-300 group-hover:scale-105"
-                />
-              </div>
-
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-                  Tisee Arcade · Playable Now
-                </p>
-                <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                  Play WOBBLE HOP! in your browser.
-                </h2>
-                <p className="mt-1 text-sm text-zinc-400">
-                  Step into the dark arcade room and try my original HTML5 games.
-                </p>
-              </div>
-            </div>
-
-            <div className="relative z-10 flex shrink-0 items-center">
-              <span className="inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-400 px-6 text-sm font-semibold text-zinc-950 transition-colors group-hover:bg-amber-300">
-                Enter Arcade
-                <ExternalArrowIcon />
-              </span>
-            </div>
-          </Link>
-        </FadeIn>
-      </section>
-
       <ProjectsList />
 
       <section className="relative flex w-full justify-center overflow-hidden bg-white pb-8 pt-0 md:pb-10">

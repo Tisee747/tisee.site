@@ -3,11 +3,9 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
-import { cn } from "@/lib/utils";
 
 export default function BackToTop() {
   const pathname = usePathname();
-  const isArcade = pathname === "/play";
   const [visible, setVisible] = useState(false);
   const shouldReduceMotion = useReducedMotion();
 
@@ -20,6 +18,8 @@ export default function BackToTop() {
     window.addEventListener("scroll", updateVisibility, { passive: true });
     return () => window.removeEventListener("scroll", updateVisibility);
   }, []);
+
+  if (pathname === "/play") return null;
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -34,15 +34,11 @@ export default function BackToTop() {
       onClick={scrollToTop}
       aria-label="Back to top"
       title="Back to top"
-      className={cn(
-        "fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur transition-[opacity,transform,border-color,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:h-12 sm:w-12",
-        isArcade
-          ? "border-white/15 bg-zinc-900/90 text-white shadow-[0_10px_30px_rgba(0,0,0,0.45)] hover:border-white/30 hover:bg-zinc-800 focus-visible:ring-amber-400"
-          : "border-zinc-200 bg-white/95 text-zinc-900 shadow-[0_10px_30px_rgba(24,24,27,0.14)] hover:border-zinc-300 hover:bg-white focus-visible:ring-zinc-900",
+      className={`fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-900 shadow-[0_10px_30px_rgba(24,24,27,0.14)] backdrop-blur transition-[opacity,transform,border-color,background-color] duration-200 hover:border-zinc-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:h-12 sm:w-12 ${
         visible
           ? "pointer-events-auto translate-y-0 opacity-100"
-          : "pointer-events-none translate-y-2 opacity-0",
-      )}
+          : "pointer-events-none translate-y-2 opacity-0"
+      }`}
     >
       <svg
         aria-hidden="true"

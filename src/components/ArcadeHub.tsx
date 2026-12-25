@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type PanInfo, useReducedMotion } from "framer-motion";
 import ArcadeBackdrop from "@/components/ArcadeBackdrop";
+import ArcadeBit from "@/components/ArcadeBit";
+import { useWorldTransition } from "@/components/WorldTransition";
 import { ARCADE_GAMES, type ArcadeGame } from "@/data/arcadeGames";
 import { cn } from "@/lib/utils";
 
@@ -175,6 +176,7 @@ function ExternalIcon() {
 
 export default function ArcadeHub() {
   const shouldReduceMotion = useReducedMotion();
+  const { exitArcade } = useWorldTransition();
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [slideDirection, setSlideDirection] = useState(1);
@@ -183,6 +185,7 @@ export default function ArcadeHub() {
   const [iframeKey, setIframeKey] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
 
+  const backButtonRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -342,19 +345,36 @@ export default function ArcadeHub() {
   }, [activeGame]);
 
   return (
-    <div className="font-arcade-sans relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#090811] text-white selection:bg-amber-400/30 selection:text-amber-100">
-      <ArcadeBackdrop paused={Boolean(activeGame)} />
+    <div className="font-arcade-sans relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#07060D] text-white selection:bg-amber-400/30 selection:text-amber-100">
+      <ArcadeBackdrop
+        paused={Boolean(activeGame)}
+        coverImage={(activeGame ?? currentGame)?.coverImage}
+        accentHex={(activeGame ?? currentGame)?.accentHex}
+        glowHex={(activeGame ?? currentGame)?.glowHex}
+      />
 
-      {/* Minimal Floating Return Control (Zero badges, zero green dots) */}
+      {/* Minimal Floating Return Control with World Portal Exit */}
       {!isExpanded && (
         <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-start px-5 py-5 sm:px-8 sm:py-6">
-          <Link
-            href="/"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 bg-[#0D0B16]/70 px-3.5 text-xs font-medium tracking-wide text-white/80 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          <button
+            ref={backButtonRef}
+            type="button"
+            onClick={() => {
+              if (document.fullscreenElement) {
+                void document.exitFullscreen().catch(() => {});
+              }
+              const rect = backButtonRef.current?.getBoundingClientRect();
+              exitArcade(
+                rect
+                  ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+                  : undefined,
+              );
+            }}
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-[#0D0B16]/70 px-3.5 text-xs font-medium tracking-wide text-white/80 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
           >
             <BackArrowIcon />
             <span>Back to tisee.site</span>
-          </Link>
+          </button>
         </header>
       )}
 
@@ -623,10 +643,30 @@ export default function ArcadeHub() {
                   ))}
                 </div>
               )}
+
+              {/* Mobile & Tablet inline Cool Bit below the game card */}
+              {currentGame && (
+                <ArcadeBit
+                  key={`mobile-${currentGame.id}`}
+                  game={currentGame}
+                  placement="mobile-inline"
+                  hidden={Boolean(activeGame || aboutGame)}
+                />
+              )}
             </motion.section>
           )}
         </AnimatePresence>
       </div>
+
+      {/* Desktop Viewport-Anchored Cool Bit Arcade Host */}
+      {currentGame && (
+        <ArcadeBit
+          key={`desktop-${currentGame.id}`}
+          game={currentGame}
+          placement="desktop-corner"
+          hidden={Boolean(activeGame || aboutGame)}
+        />
+      )}
 
       {/* IN-PAGE ABOUT MODAL POPUP */}
       <AnimatePresence>

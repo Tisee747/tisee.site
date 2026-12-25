@@ -6,9 +6,12 @@ import { useReducedMotion } from "framer-motion";
 
 interface ArcadeBackdropProps {
   paused?: boolean;
+  coverImage?: string;
+  accentHex?: string;
+  glowHex?: string;
 }
 
-interface Particle {
+interface FallingParticle {
   x: number;
   y: number;
   vx: number;
@@ -17,27 +20,33 @@ interface Particle {
   alpha: number;
   phase: number;
   speed: number;
+  kind: "dot" | "pixel" | "diamond";
   color: string;
 }
 
-const PARTICLE_COLORS = [
-  "251, 191, 36", // warm cabinet amber
-  "253, 224, 71", // soft lantern gold
-  "192, 132, 252", // shelf violet
-  "56, 189, 248", // vending cyan
+const PARTICLE_PALETTE = [
+  "253, 230, 138", // warm marquee cream-gold
+  "245, 158, 11", // arcade amber
+  "196, 181, 253", // soft indigo-violet
+  "125, 211, 252", // crisp cool cyan
 ];
 
-export default function ArcadeBackdrop({ paused = false }: ArcadeBackdropProps) {
+export default function ArcadeBackdrop({
+  paused = false,
+  coverImage,
+  accentHex = "#F59E0B",
+  glowHex = "#A855F7",
+}: ArcadeBackdropProps) {
   const shouldReduceMotion = useReducedMotion();
-  const parallaxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hudFrameRef = useRef<HTMLDivElement>(null);
 
-  // Subtle GPU-accelerated pointer parallax on desktop (zero React re-renders)
+  // Subtle GPU-accelerated parallax on the architectural framing layer
   useEffect(() => {
     if (shouldReduceMotion || paused) return;
 
-    const layer = parallaxRef.current;
-    if (!layer) return;
+    const frame = hudFrameRef.current;
+    if (!frame) return;
 
     let targetX = 0;
     let targetY = 0;
@@ -47,10 +56,8 @@ export default function ArcadeBackdrop({ paused = false }: ArcadeBackdropProps) 
 
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
-      const nx = event.clientX / window.innerWidth - 0.5;
-      const ny = event.clientY / window.innerHeight - 0.5;
-      targetX = -nx * 18;
-      targetY = -ny * 10;
+      targetX = (event.clientX / window.innerWidth - 0.5) * -14;
+      targetY = (event.clientY / window.innerHeight - 0.5) * -9;
     };
 
     const onPointerLeave = () => {
@@ -61,7 +68,7 @@ export default function ArcadeBackdrop({ paused = false }: ArcadeBackdropProps) 
     const tick = () => {
       currentX += (targetX - currentX) * 0.06;
       currentY += (targetY - currentY) * 0.06;
-      layer.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0) scale(1.06)`;
+      frame.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0)`;
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -76,9 +83,9 @@ export default function ArcadeBackdrop({ paused = false }: ArcadeBackdropProps) 
     };
   }, [shouldReduceMotion, paused]);
 
-  // Ambient floating arcade dust motes & cabinet light sparks
+  // Procedural console stage: gliding 3D horizon grid + gently falling interactive pixel sparks
   useEffect(() => {
-    if (shouldReduceMotion || paused) return;
+    if (paused) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -88,33 +95,35 @@ export default function ArcadeBackdrop({ paused = false }: ArcadeBackdropProps) 
     let width = 0;
     let height = 0;
     let rafId = 0;
-    const particles: Particle[] = [];
+    let gridScroll = 0;
+    const pointer = { x: -9999, y: -9999, active: false };
+    const particles: FallingParticle[] = [];
 
-    const spawnParticle = (initialY?: number): Particle => {
-      // Bias more motes toward left & right arcade wings on wide viewports
-      const laneRoll = Math.random();
-      let xNorm: number;
-      if (laneRoll < 0.42) {
-        xNorm = Math.random() * 0.34;
-      } else if (laneRoll < 0.84) {
-        xNorm = 0.66 + Math.random() * 0.34;
-      } else {
-        xNorm = 0.34 + Math.random() * 0.32;
-      }
+    const spawnParticle = (initialY?: number): FallingParticle => {
+      const roll = Math.random();
+      const kind: FallingParticle["kind"] =
+        roll < 0.55 ? "dot" : roll < 0.85 ? "pixel" : "diamond";
 
       const colorIdx =
-        Math.random() < 0.62 ? (Math.random() < 0.6 ? 0 : 1) : Math.random() < 0.55 ? 2 : 3;
+        Math.random() < 0.64
+          ? Math.random() < 0.55
+            ? 0
+            : 1
+          : Math.random() < 0.6
+            ? 2
+            : 3;
 
       return {
-        x: xNorm * width,
-        y: initialY !== undefined ? initialY : height + Math.random() * 60,
-        vx: (Math.random() - 0.5) * 0.22,
-        vy: -(0.16 + Math.random() * 0.36),
-        size: 1.1 + Math.random() * 2.1,
-        alpha: 0.22 + Math.random() * 0.48,
+        x: Math.random() * width,
+        y: initialY !== undefined ? initialY : -12 - Math.random() * 80,
+        vx: (Math.random() - 0.5) * 0.18,
+        vy: 0.24 + Math.random() * 0.48,
+        size: kind === "diamond" ? 2.4 + Math.random() * 2.2 : 1.3 + Math.random() * 2.1,
+        alpha: 0.24 + Math.random() * 0.52,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.012 + Math.random() * 0.02,
-        color: PARTICLE_COLORS[colorIdx],
+        speed: 0.015 + Math.random() * 0.02,
+        kind,
+        color: PARTICLE_PALETTE[colorIdx],
       };
     };
 
@@ -126,104 +135,273 @@ export default function ArcadeBackdrop({ paused = false }: ArcadeBackdropProps) 
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const count = width < 640 ? 22 : 42;
+      const count = width < 640 ? 34 : 72;
       particles.length = 0;
       for (let i = 0; i < count; i += 1) {
         particles.push(spawnParticle(Math.random() * height));
       }
     };
 
-    const render = () => {
-      if (document.hidden) {
-        rafId = window.requestAnimationFrame(render);
-        return;
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.active = true;
+    };
+
+    const onPointerLeave = () => {
+      pointer.active = false;
+    };
+
+    const drawPerspectiveGrid = () => {
+      const horizonY = height * 0.6;
+      const floorH = height - horizonY;
+      const cx = width * 0.5;
+
+      ctx.save();
+
+      // Soft horizon light seam
+      const seamGrad = ctx.createLinearGradient(0, horizonY, width, horizonY);
+      seamGrad.addColorStop(0, "rgba(245, 158, 11, 0)");
+      seamGrad.addColorStop(0.22, "rgba(245, 158, 11, 0.14)");
+      seamGrad.addColorStop(0.5, "rgba(253, 230, 138, 0.2)");
+      seamGrad.addColorStop(0.78, "rgba(168, 85, 247, 0.14)");
+      seamGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
+
+      ctx.strokeStyle = seamGrad;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(width, horizonY);
+      ctx.stroke();
+
+      // Vertical perspective spokes radiating across left & right floor wings
+      const spokeCount = width < 640 ? 10 : 18;
+      const spread = Math.max(width * 1.45, 1400);
+
+      for (let i = -spokeCount; i <= spokeCount; i += 1) {
+        const t = i / spokeCount;
+        const topX = cx + t * width * 0.52;
+        const bottomX = cx + t * spread;
+
+        const edgeFade = Math.max(0, 1 - Math.abs(t) * 0.85);
+        const lineGrad = ctx.createLinearGradient(topX, horizonY, bottomX, height);
+        lineGrad.addColorStop(0, `rgba(251, 191, 36, ${(0.015 * edgeFade).toFixed(3)})`);
+        lineGrad.addColorStop(0.45, `rgba(251, 191, 36, ${(0.11 * edgeFade).toFixed(3)})`);
+        lineGrad.addColorStop(1, `rgba(168, 85, 247, ${(0.16 * edgeFade).toFixed(3)})`);
+
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(topX, horizonY);
+        ctx.lineTo(bottomX, height);
+        ctx.stroke();
       }
 
-      ctx.clearRect(0, 0, width, height);
+      // Exponentially spaced horizontal grid lines gliding toward viewer
+      const rowCount = 12;
+      for (let i = 0; i < rowCount; i += 1) {
+        const raw = (i + gridScroll) / rowCount;
+        const depth = raw * raw; // quadratic perspective spacing
+        const y = horizonY + depth * floorH;
+        const alpha = Math.sin(raw * Math.PI) * 0.15;
 
+        ctx.strokeStyle = `rgba(253, 230, 138, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    const drawParticles = () => {
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i];
-        p.phase += p.speed;
-        p.x += p.vx + Math.sin(p.phase) * 0.14;
-        p.y += p.vy;
 
-        if (p.y < -20 || p.x < -20 || p.x > width + 20) {
-          particles[i] = spawnParticle();
-          continue;
+        if (!shouldReduceMotion) {
+          p.phase += p.speed;
+          p.x += p.vx + Math.sin(p.phase) * 0.16;
+          p.y += p.vy;
+
+          // Subtle cursor ripple push on desktop
+          if (pointer.active) {
+            const dx = p.x - pointer.x;
+            const dy = p.y - pointer.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq > 1 && distSq < 15000) {
+              const force = (1 - Math.sqrt(distSq) / 122) * 0.65;
+              p.x += (dx / Math.sqrt(distSq)) * force;
+              p.y += (dy / Math.sqrt(distSq)) * force;
+            }
+          }
+
+          if (p.y > height + 20 || p.x < -24 || p.x > width + 24) {
+            particles[i] = spawnParticle();
+            continue;
+          }
         }
 
-        const flicker = 0.65 + 0.35 * Math.sin(p.phase * 1.4);
-        const alpha = p.alpha * flicker;
+        const twinkle = shouldReduceMotion ? 0.8 : 0.62 + 0.38 * Math.sin(p.phase * 1.35);
+        const alpha = p.alpha * twinkle;
 
-        // Soft halo
+        // Soft luminous aura
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${p.color}, ${(alpha * 0.22).toFixed(3)})`;
+        ctx.arc(p.x, p.y, p.size * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.color}, ${(alpha * 0.18).toFixed(3)})`;
         ctx.fill();
 
-        // Crisp core spark
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${p.color}, ${alpha.toFixed(3)})`;
-        ctx.fill();
-      }
 
-      rafId = window.requestAnimationFrame(render);
+        if (p.kind === "pixel") {
+          const s = p.size * 1.5;
+          ctx.fillRect(p.x - s * 0.5, p.y - s * 0.5, s, s);
+        } else if (p.kind === "diamond") {
+          const r = p.size * 1.35;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - r);
+          ctx.lineTo(p.x + r * 0.72, p.y);
+          ctx.lineTo(p.x, p.y + r);
+          ctx.lineTo(p.x - r * 0.72, p.y);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+
+    const renderFrame = () => {
+      ctx.clearRect(0, 0, width, height);
+      drawPerspectiveGrid();
+      drawParticles();
+    };
+
+    const loop = () => {
+      if (!document.hidden) {
+        gridScroll = (gridScroll + 0.0045) % 1;
+        renderFrame();
+      }
+      rafId = window.requestAnimationFrame(loop);
     };
 
     resize();
     window.addEventListener("resize", resize, { passive: true });
-    rafId = window.requestAnimationFrame(render);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.addEventListener("pointerleave", onPointerLeave, { passive: true });
+
+    if (shouldReduceMotion) {
+      renderFrame();
+    } else {
+      rafId = window.requestAnimationFrame(loop);
+    }
 
     return () => {
       window.removeEventListener("resize", resize);
-      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerleave", onPointerLeave);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [shouldReduceMotion, paused]);
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#090811]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07060D]"
     >
-      {/* Layer 1: Illustrated dark micro-arcade hall with smooth parallax */}
-      <div
-        ref={parallaxRef}
-        className="absolute inset-0 will-change-transform"
-        style={{ transform: "translate3d(0, 0, 0) scale(1.06)" }}
-      >
-        <Image
-          src="/images/arcade/arcade-bg.webp"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-center opacity-80"
-        />
-      </div>
+      {/* Layer 1: Console-style dynamic blurred ambient glow derived from the real game cover */}
+      {coverImage && (
+        <div className="absolute inset-0 overflow-hidden opacity-30">
+          <Image
+            src={coverImage}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="scale-125 object-cover blur-[88px] saturate-150"
+          />
+        </div>
+      )}
 
-      {/* Layer 2: Breathing warm cabinet light spill along left & right arcade rows */}
+      {/* Layer 2: Deep atmospheric color balance & left/right studio spotlight depth */}
       <div
         className="arcade-ambient-glow absolute inset-0"
         style={{
-          background:
-            "radial-gradient(46% 58% at 10% 58%, rgba(245, 158, 11, 0.22) 0%, transparent 72%), radial-gradient(46% 58% at 90% 58%, rgba(245, 158, 11, 0.22) 0%, transparent 72%), radial-gradient(38% 42% at 22% 38%, rgba(168, 85, 247, 0.14) 0%, transparent 70%), radial-gradient(38% 42% at 78% 38%, rgba(56, 189, 248, 0.14) 0%, transparent 70%)",
+          background: `radial-gradient(52% 62% at 14% 48%, ${accentHex}20 0%, transparent 70%), radial-gradient(52% 62% at 86% 48%, ${glowHex}24 0%, transparent 70%), radial-gradient(64% 50% at 50% 0%, rgba(253, 230, 138, 0.09) 0%, transparent 65%)`,
         }}
       />
 
-      {/* Layer 3: Balanced depth vignette so side cabinets stay vivid while center card pops */}
+      {/* Layer 3: Subtle architectural console rings & wing accents (desktop depth without clutter) */}
+      <div
+        ref={hudFrameRef}
+        className="absolute inset-0 hidden will-change-transform lg:block"
+      >
+        <svg
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="xMidYMid slice"
+          className="h-full w-full opacity-[0.14]"
+          fill="none"
+        >
+          {/* Centered geometric depth rings framing the card stage */}
+          <circle
+            cx="720"
+            cy="455"
+            r="340"
+            stroke="url(#arcadeRingLeft)"
+            strokeWidth="1"
+            strokeDasharray="6 10"
+          />
+          <circle
+            cx="720"
+            cy="455"
+            r="510"
+            stroke="url(#arcadeRingRight)"
+            strokeWidth="1"
+            strokeOpacity="0.65"
+          />
+
+          {/* Left wing subtle console rail & corner brackets */}
+          <path d="M88 180 V720" stroke="#FDE68A" strokeOpacity="0.3" strokeWidth="1" />
+          <path d="M76 180 H100 M76 720 H100" stroke="#FDE68A" strokeOpacity="0.45" strokeWidth="1" />
+          <path d="M126 300 L152 300 L152 326" stroke="#FDE68A" strokeOpacity="0.35" strokeWidth="1.2" />
+          <path d="M126 600 L152 600 L152 574" stroke="#FDE68A" strokeOpacity="0.35" strokeWidth="1.2" />
+
+          {/* Right wing mirrored console rail & corner brackets */}
+          <path d="M1352 180 V720" stroke="#C4B5FD" strokeOpacity="0.3" strokeWidth="1" />
+          <path d="M1340 180 H1364 M1340 720 H1364" stroke="#C4B5FD" strokeOpacity="0.45" strokeWidth="1" />
+          <path d="M1314 300 L1288 300 L1288 326" stroke="#C4B5FD" strokeOpacity="0.35" strokeWidth="1.2" />
+          <path d="M1314 600 L1288 600 L1288 574" stroke="#C4B5FD" strokeOpacity="0.35" strokeWidth="1.2" />
+
+          <defs>
+            <linearGradient id="arcadeRingLeft" x1="380" y1="115" x2="1060" y2="795" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#FDE68A" stopOpacity="0.6" />
+              <stop offset="0.5" stopColor="#F59E0B" stopOpacity="0.1" />
+              <stop offset="1" stopColor="#C4B5FD" stopOpacity="0.55" />
+            </linearGradient>
+            <linearGradient id="arcadeRingRight" x1="210" y1="455" x2="1230" y2="455" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#F59E0B" stopOpacity="0.45" />
+              <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.04" />
+              <stop offset="1" stopColor="#A855F7" stopOpacity="0.45" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+
+      {/* Layer 4: Live Canvas2D 3D gliding horizon floor grid + falling interactive sparks */}
+      {!paused && <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />}
+
+      {/* Layer 5: Dark radial focus vignette keeping center card razor-sharp */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 56% 74% at 50% 50%, rgba(9, 8, 17, 0.38) 0%, rgba(9, 8, 17, 0.56) 66%, rgba(6, 5, 12, 0.78) 100%)",
+            "radial-gradient(ellipse 68% 76% at 50% 48%, rgba(7, 6, 13, 0.14) 0%, rgba(7, 6, 13, 0.56) 68%, rgba(5, 4, 10, 0.88) 100%)",
         }}
       />
-
-      {/* Layer 4: Ambient drifting dust motes & warm sparks */}
-      {!shouldReduceMotion && !paused && (
-        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      )}
     </div>
   );
 }

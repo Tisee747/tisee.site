@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useWorldTransition } from "@/components/WorldTransition";
 
 const SECTION_LINES: Record<string, string> = {
   experience:
@@ -44,14 +45,15 @@ function DismissIcon() {
 
 export default function NanoPixelPet() {
   const pathname = usePathname();
-  const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
+  const { enterArcade } = useWorldTransition();
 
   const isPlayPage = pathname === "/play";
 
   const [line, setLine] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
 
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const lastSectionRef = useRef<string | null>(null);
   const visitedSectionRef = useRef(false);
   const hideTimerRef = useRef<number | null>(null);
@@ -261,8 +263,16 @@ export default function NanoPixelPet() {
       </AnimatePresence>
 
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => router.push("/play")}
+        onClick={() => {
+          const rect = buttonRef.current?.getBoundingClientRect();
+          enterArcade(
+            rect
+              ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+              : undefined,
+          );
+        }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         aria-label="Click Bit to open the arcade"

@@ -4,6 +4,7 @@ import BackToTop from "@/components/BackToTop";
 import Footer from "@/components/Footer";
 import NanoPixelPet from "@/components/NanoPixelPet";
 import Navbar from "@/components/Navbar";
+import { WorldTransitionProvider } from "@/components/WorldTransition";
 import "./globals.css";
 
 const geist = Geist({
@@ -74,13 +75,15 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        <Navbar />
-        <main id="main-content" className="flex w-full flex-grow flex-col">
-          {children}
-        </main>
-        <Footer />
-        <NanoPixelPet />
-        <BackToTop />
+        <WorldTransitionProvider>
+          <Navbar />
+          <main id="main-content" className="flex w-full flex-grow flex-col">
+            {children}
+          </main>
+          <Footer />
+          <NanoPixelPet />
+          <BackToTop />
+        </WorldTransitionProvider>
       </body>
     </html>
   );

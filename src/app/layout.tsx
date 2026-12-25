@@ -1,18 +1,26 @@
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import BackToTop from "@/components/BackToTop";
 import Footer from "@/components/Footer";
+import NanoPixelPet from "@/components/NanoPixelPet";
 import Navbar from "@/components/Navbar";
 import "./globals.css";
 
 const geist = Geist({
   subsets: ["latin"],
   display: "swap",
+  variable: "--font-geist-sans",
+});
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-geist-mono",
 });
 
 const siteTitle = "Tisee | Software, Automation & AI";
 const siteDescription =
-  "Backend development, automation, AI, and selected work.";
+  "Backend development, automation, AI, interactive playables, and selected work.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://tisee.site"),
@@ -41,7 +49,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={geist.className}>
+    <html lang="en" className={`${geist.className} ${geist.variable} ${geistMono.variable}`}>
       <body className="flex min-h-screen flex-col bg-white antialiased selection:bg-blue-100 selection:text-blue-900">
         <a
           href="#main-content"
@@ -54,6 +62,7 @@ export default function RootLayout({
           {children}
         </main>
         <Footer />
+        <NanoPixelPet />
         <BackToTop />
       </body>
     </html>

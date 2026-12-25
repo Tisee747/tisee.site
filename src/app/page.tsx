@@ -3,6 +3,7 @@ import Link from "next/link";
 import CapabilitiesSection from "@/components/CapabilitiesSection";
 import ExperienceSection from "@/components/ExperienceSection";
 import { FadeIn } from "@/components/FadeIn";
+import { PixelBadgeArt } from "@/components/PixelSprites";
 import ProjectsList from "@/components/ProjectsList";
 import SectionArtwork from "@/components/SectionArtwork";
 
@@ -59,7 +60,7 @@ export default function Home() {
             <FadeIn delay={0.2}>
               <p className="mx-auto mt-5 max-w-xl text-base leading-[1.65] text-zinc-600 sm:text-lg md:mx-0 md:mt-6 md:text-xl">
                 <span className="block text-zinc-900">I turn ideas into working software.</span>
-                <span className="mt-1.5 block">Focused on backend development, automation, and AI.</span>
+                <span className="mt-1.5 block">Focused on backend development, automation, AI, and interactive playables.</span>
               </p>
             </FadeIn>
 
@@ -74,10 +75,11 @@ export default function Home() {
                   View Resume
                 </a>
                 <Link
-                  href="/#projects"
-                  className="group inline-flex min-h-12 items-center gap-2 rounded-full border border-zinc-200 bg-white px-7 text-sm font-medium text-zinc-900 transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
+                  href="/play"
+                  className="group inline-flex min-h-12 items-center gap-2 rounded-full border border-zinc-200 bg-white px-6 text-sm font-medium text-zinc-900 transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                 >
-                  View Work
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600" aria-hidden="true" />
+                  Play &amp; Ops Lab
                   <ExternalArrowIcon />
                 </Link>
               </div>
@@ -124,6 +126,41 @@ export default function Home() {
 
       <ExperienceSection />
       <CapabilitiesSection />
+
+      {/* Subtle, high-craft Interactive Playables & Content Ops Callout */}
+      <section className="flex w-full justify-center bg-white px-6 pb-4 pt-12 md:px-12 md:pt-16">
+        <FadeIn className="w-full max-w-6xl">
+          <div className="flex flex-col gap-6 rounded-[1.75rem] border border-zinc-200 bg-zinc-50/70 p-6 transition-colors hover:border-zinc-300 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-4 sm:gap-5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-zinc-200 bg-white shadow-sm sm:h-14 sm:w-14">
+                <PixelBadgeArt kind="gamepad" size={30} />
+              </div>
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-600">
+                  Interactive Lab · Playables &amp; Content Ops
+                </p>
+                <h2 className="mt-1.5 text-2xl font-medium tracking-tight text-zinc-950 sm:text-3xl">
+                  Play &ldquo;Tag or Flag!&rdquo; &amp; explore my Content Ops QA sheet.
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-600 sm:text-base">
+                  A 60-second playable moderation mini-game, a 25-playable tagging taxonomy sheet, metadata cleanup diffs, and edge-case rulings.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center">
+              <Link
+                href="/play"
+                className="group inline-flex min-h-12 items-center gap-2 rounded-full bg-zinc-950 px-6 text-sm font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
+              >
+                Open Play Lab
+                <ExternalArrowIcon />
+              </Link>
+            </div>
+          </div>
+        </FadeIn>
+      </section>
+
       <ProjectsList />
 
       <section className="relative flex w-full justify-center overflow-hidden bg-white pb-8 pt-0 md:pb-10">

@@ -27,7 +27,10 @@ export default function CapabilitiesSection() {
   const marqueeItems = [...techStack, ...techStack];
 
   return (
-    <section className="relative flex w-full flex-col items-center justify-center overflow-hidden bg-white py-8 md:py-10">
+    <section
+      id="capabilities"
+      className="relative flex w-full flex-col items-center justify-center overflow-hidden bg-white py-8 md:py-10"
+    >
       <SectionArtwork variant="capabilities" />
 
       <div className="relative z-10 flex h-16 w-full items-center overflow-hidden md:h-20">

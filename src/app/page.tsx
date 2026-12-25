@@ -32,7 +32,10 @@ function ExternalArrowIcon() {
 export default function Home() {
   return (
     <div className="relative w-full overflow-x-hidden bg-white selection:bg-blue-100 selection:text-blue-900">
-      <section className="relative z-10 flex w-full justify-center bg-white px-6 pb-20 pt-28 md:px-12 md:pb-24 md:pt-32">
+      <section
+        id="hero"
+        className="relative z-10 flex w-full justify-center bg-white px-6 pb-20 pt-28 md:px-12 md:pb-24 md:pt-32"
+      >
         <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[42rem] overflow-hidden" aria-hidden="true">
           <div className="tisee-flow-canvas absolute -left-[8%] top-8 h-[32rem] w-[116%]">
             <svg viewBox="0 0 1200 520" className="h-full w-full" fill="none" preserveAspectRatio="none">
@@ -128,7 +131,10 @@ export default function Home() {
       <CapabilitiesSection />
 
       {/* Subtle, high-craft Interactive Playables & Content Ops Callout */}
-      <section className="flex w-full justify-center bg-white px-6 pb-4 pt-12 md:px-12 md:pt-16">
+      <section
+        id="play-lab-callout"
+        className="flex w-full justify-center bg-white px-6 pb-4 pt-12 md:px-12 md:pt-16"
+      >
         <FadeIn className="w-full max-w-6xl">
           <div className="flex flex-col gap-6 rounded-[1.75rem] border border-zinc-200 bg-zinc-50/70 p-6 transition-colors hover:border-zinc-300 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4 sm:gap-5">

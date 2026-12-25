@@ -79,7 +79,7 @@ export default function Navbar() {
               const className = cn(
                 "relative inline-flex min-h-10 items-center whitespace-nowrap px-1.5 text-[11px] font-medium leading-none transition-colors duration-200 after:absolute after:bottom-1.5 after:left-1.5 after:right-1.5 after:h-px after:origin-left after:transition-transform after:duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:min-h-11 sm:px-3 sm:text-[13px] sm:after:left-3 sm:after:right-3",
                 isArcade
-                  ? "text-zinc-300 hover:text-white after:bg-amber-400 focus-visible:ring-amber-400"
+                  ? "text-white/80 hover:text-white after:bg-amber-400 focus-visible:ring-amber-400"
                   : "text-zinc-950 after:bg-zinc-900 focus-visible:ring-zinc-900",
                 isActive
                   ? isArcade

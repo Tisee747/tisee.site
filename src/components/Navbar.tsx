@@ -24,10 +24,13 @@ export default function Navbar() {
       return;
     }
 
-    if (latest > lastY.current && latest > 50) {
-      setHidden(true);
-    } else {
-      setHidden(false);
+    const delta = latest - lastY.current;
+    if (Math.abs(delta) < 6) return;
+
+    if (delta > 0 && latest > 50) {
+      setHidden((prev) => (prev ? prev : true));
+    } else if (delta < 0 || latest <= 50) {
+      setHidden((prev) => (prev ? false : prev));
     }
     lastY.current = latest;
   });

@@ -1,23 +1,41 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 
 export default function BackToTop() {
   const pathname = usePathname();
   const [visible, setVisible] = useState(false);
+  const visibleRef = useRef(false);
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
-    const updateVisibility = () => {
-      setVisible(window.scrollY > 520);
+    if (pathname === "/play") return;
+
+    let rafId: number | null = null;
+
+    const checkScroll = () => {
+      rafId = null;
+      const next = window.scrollY > 520;
+      if (next !== visibleRef.current) {
+        visibleRef.current = next;
+        setVisible(next);
+      }
     };
 
-    updateVisibility();
-    window.addEventListener("scroll", updateVisibility, { passive: true });
-    return () => window.removeEventListener("scroll", updateVisibility);
-  }, []);
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(checkScroll);
+    };
+
+    checkScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [pathname]);
 
   if (pathname === "/play") return null;
 

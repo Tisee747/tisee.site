@@ -3,11 +3,14 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, type PanInfo, useReducedMotion } from "framer-motion";
+import ArcadeAudioControl from "@/components/ArcadeAudioControl";
 import ArcadeBackdrop from "@/components/ArcadeBackdrop";
 import ArcadeBit from "@/components/ArcadeBit";
 import { useWorldTransition } from "@/components/WorldTransition";
 import { ARCADE_GAMES, type ArcadeGame } from "@/data/arcadeGames";
 import { cn } from "@/lib/utils";
+
+const MAX_GAME_STATE_BYTES = 65_536;
 
 function PlayIcon({ className = "" }: { className?: string }) {
   return (
@@ -298,13 +301,14 @@ export default function ArcadeHub() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [aboutGame, activeGame, exitGame, hasMultipleGames, isExpanded, stepSlide]);
 
-  // Lightweight localStorage bridge for Sekai HTML5 games
+  // Origin-verified localStorage bridge for first-party HTML5 games
   useEffect(() => {
     if (!activeGame) return;
 
     const storageKey = `tisee_arcade_state_${activeGame.id}`;
 
     const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
       if (event.source !== iframeRef.current?.contentWindow) return;
       const data = event.data;
       if (!data || typeof data !== "object") return;
@@ -320,14 +324,14 @@ export default function ArcadeHub() {
         }
         iframeRef.current?.contentWindow?.postMessage(
           { type: "app_states", id: data.id, data: saved, state: saved },
-          "*",
+          window.location.origin,
         );
       } else if (msgType === "save_app_states" || msgType === "save_state") {
         try {
-          window.localStorage.setItem(
-            storageKey,
-            JSON.stringify(data.data ?? data.state ?? {}),
-          );
+          const serialized = JSON.stringify(data.data ?? data.state ?? {});
+          if (serialized.length <= MAX_GAME_STATE_BYTES) {
+            window.localStorage.setItem(storageKey, serialized);
+          }
         } catch {
           // ignore storage quota errors
         }
@@ -348,14 +352,14 @@ export default function ArcadeHub() {
     <div className="font-arcade-sans relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#07060D] text-white selection:bg-amber-400/30 selection:text-amber-100">
       <ArcadeBackdrop
         paused={Boolean(activeGame)}
-        coverImage={(activeGame ?? currentGame)?.coverImage}
         accentHex={(activeGame ?? currentGame)?.accentHex}
         glowHex={(activeGame ?? currentGame)?.glowHex}
+        stageWashHex={(activeGame ?? currentGame)?.stageWashHex}
       />
 
-      {/* Minimal Floating Return Control with World Portal Exit */}
+      {/* Minimal Floating Top Controls (Back Portal + Smart Arcade BGM Toggle) */}
       {!isExpanded && (
-        <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-start px-5 py-5 sm:px-8 sm:py-6">
+        <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-5 sm:px-8 sm:py-6">
           <button
             ref={backButtonRef}
             type="button"
@@ -375,6 +379,8 @@ export default function ArcadeHub() {
             <BackArrowIcon />
             <span>Back to tisee.site</span>
           </button>
+
+          <ArcadeAudioControl suspended={Boolean(activeGame)} />
         </header>
       )}
 

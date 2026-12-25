@@ -51,7 +51,7 @@ function CarouselArrowIcon({ direction }: { direction: "previous" | "next" }) {
   );
 }
 
-function GalleryCard({ project, priority = false }: { project: Project; priority?: boolean }) {
+function GalleryCard({ project }: { project: Project }) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-[1.65rem] border border-zinc-100 bg-white text-left shadow-[0_12px_36px_rgba(24,24,27,0.065)] transition-[border-color,box-shadow] duration-200 hover:border-zinc-200 hover:shadow-[0_16px_42px_rgba(24,24,27,0.09)]">
       <div className="relative min-h-0 flex-1 overflow-hidden bg-zinc-50">
@@ -62,7 +62,6 @@ function GalleryCard({ project, priority = false }: { project: Project; priority
             fill
             sizes="(min-width: 1280px) 760px, (min-width: 1024px) 720px, (min-width: 640px) 72vw, 84vw"
             className="object-contain p-2 sm:p-3 lg:p-4"
-            priority={priority}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-zinc-500">
@@ -296,7 +295,7 @@ export default function ProjectsList() {
                           }}
                           className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                         >
-                          <GalleryCard project={project} priority={index < 2} />
+                          <GalleryCard project={project} />
                         </a>
                       ) : (
                         <Link
@@ -308,7 +307,7 @@ export default function ProjectsList() {
                           }}
                           className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                         >
-                          <GalleryCard project={project} priority={index < 2} />
+                          <GalleryCard project={project} />
                         </Link>
                       )
                     ) : (
@@ -324,7 +323,7 @@ export default function ProjectsList() {
                         }}
                         className="h-full w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4"
                       >
-                        <GalleryCard project={project} priority={index < 2} />
+                        <GalleryCard project={project} />
                       </button>
                     )}
                   </div>

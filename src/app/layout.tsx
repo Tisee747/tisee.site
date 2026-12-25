@@ -23,6 +23,7 @@ const russoOne = Russo_One({
   subsets: ["latin"],
   weight: "400",
   display: "swap",
+  preload: false,
   variable: "--font-arcade-display",
 });
 
@@ -30,6 +31,7 @@ const chakraPetch = Chakra_Petch({
   subsets: ["latin"],
   weight: ["500", "600", "700"],
   display: "swap",
+  preload: false,
   variable: "--font-arcade-sans",
 });
 

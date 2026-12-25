@@ -63,12 +63,10 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Prefetch opposite world route so portal transition never stalls
+  // Prefetch / only while inside /play; /play is prefetched on Bit hover/focus to protect homepage LCP
   useEffect(() => {
     if (pathname === "/play") {
       router.prefetch("/");
-    } else {
-      router.prefetch("/play");
     }
   }, [pathname, router]);
 

@@ -94,7 +94,7 @@ html {
 
 .tisee-flow-canvas {
   animation: tisee-flow 28s ease-in-out infinite alternate;
-  will-change: transform, opacity;
+  contain: layout paint;
 }
 
 .tisee-flow-canvas-secondary {
@@ -120,7 +120,7 @@ html {
   inset: 0;
   animation: tisee-section-artwork-drift 30s ease-in-out infinite;
   transform-origin: 50% 50%;
-  will-change: transform, opacity;
+  contain: layout paint;
 }
 
 .tisee-section-artwork-experience .tisee-section-artwork-motion {

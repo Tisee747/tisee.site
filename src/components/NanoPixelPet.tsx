@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useWorldTransition } from "@/components/WorldTransition";
@@ -45,8 +45,16 @@ function DismissIcon() {
 
 export default function NanoPixelPet() {
   const pathname = usePathname();
+  const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
   const { enterArcade } = useWorldTransition();
+  const prefetchedRef = useRef(false);
+
+  const prefetchArcade = useCallback(() => {
+    if (prefetchedRef.current) return;
+    prefetchedRef.current = true;
+    router.prefetch("/play");
+  }, [router]);
 
   const isPlayPage = pathname === "/play";
 
@@ -273,7 +281,11 @@ export default function NanoPixelPet() {
               : undefined,
           );
         }}
-        onMouseEnter={() => setHovered(true)}
+        onMouseEnter={() => {
+          setHovered(true);
+          prefetchArcade();
+        }}
+        onFocus={prefetchArcade}
         onMouseLeave={() => setHovered(false)}
         aria-label="Click Bit to open the arcade"
         title="Click to play games"

@@ -9,6 +9,7 @@ export interface ArcadeGame {
   sekaiUrl?: string;
   accentHex: string;
   glowHex: string;
+  stageWashHex: string;
   bitComments: string[];
 }
 
@@ -26,6 +27,7 @@ export const ARCADE_GAMES: ArcadeGame[] = [
     sekaiUrl: "https://sekai.ai/drafts/9f74e035-7a18-4ae6-9901-fe8f0b39591b",
     accentHex: "#F59E0B",
     glowHex: "#A855F7",
+    stageWashHex: "#7C2D56",
     bitComments: [
       "Ugh, better play something else. There's a mouse named Pip running the show in there.",
       "A mouse balancing on cheese? Honestly, I could knock that wheel over in two seconds.",

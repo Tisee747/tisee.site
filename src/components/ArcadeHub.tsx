@@ -489,7 +489,7 @@ export default function ArcadeHub() {
             >
               {/* Distinctive Arcade Marquee Title */}
               <div className="mb-7 text-center sm:mb-9">
-                <h1 className="font-arcade-display bg-gradient-to-b from-[#FFFDF7] via-[#FDE68A] to-[#F59E0B] bg-clip-text text-4xl tracking-[0.12em] text-transparent drop-shadow-[0_6px_28px_rgba(245,158,11,0.35)] sm:text-6xl">
+                <h1 className="font-arcade-display text-4xl tracking-[0.12em] text-[#FDE68A] [text-shadow:0_3px_0_rgba(120,53,15,0.8),0_10px_30px_rgba(245,158,11,0.34)] sm:text-6xl">
                   ARCADE
                 </h1>
                 <p className="mt-2 text-sm font-medium tracking-wide text-amber-100/75 sm:text-base">

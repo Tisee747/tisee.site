@@ -53,7 +53,7 @@ function CarouselArrowIcon({ direction }: { direction: "previous" | "next" }) {
 
 function GalleryCard({ project }: { project: Project }) {
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-[1.65rem] border border-zinc-100 bg-white text-left shadow-[0_12px_36px_rgba(24,24,27,0.065)] transition-[border-color,box-shadow] duration-200 hover:border-zinc-200 hover:shadow-[0_16px_42px_rgba(24,24,27,0.09)]">
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-[1.65rem] border border-zinc-100 bg-white text-left shadow-[0_12px_36px_rgba(24,24,27,0.065)]">
       <div className="relative min-h-0 flex-1 overflow-hidden bg-zinc-50">
         {project.images?.[0] ? (
           <Image
@@ -64,7 +64,7 @@ function GalleryCard({ project }: { project: Project }) {
             className="object-contain p-2 sm:p-3 lg:p-4"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+          <div className="flex h-full items-center justify-center text-sm text-zinc-950">
             No image available
           </div>
         )}
@@ -77,7 +77,7 @@ function GalleryCard({ project }: { project: Project }) {
         <h3 className="mt-2 text-2xl font-medium tracking-tight text-zinc-950 sm:text-3xl">
           {project.title}
         </h3>
-        <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-zinc-600 sm:text-base lg:line-clamp-2">
+        <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-zinc-950 sm:text-base lg:line-clamp-2">
           {project.description}
         </p>
       </div>
@@ -191,33 +191,9 @@ export default function ProjectsList() {
             </h2>
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 pb-1">
-            <div className="flex items-center gap-1.5 xl:hidden">
-              <button
-                type="button"
-                aria-label="Previous selected project"
-                aria-controls="selected-projects-carousel"
-                disabled={isAtStart}
-                onClick={() => scrollToIndex(currentIndex - 1)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 transition-colors hover:border-zinc-400 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                <CarouselArrowIcon direction="previous" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next selected project"
-                aria-controls="selected-projects-carousel"
-                disabled={isAtEnd}
-                onClick={() => scrollToIndex(currentIndex + 1)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 transition-colors hover:border-zinc-400 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                <CarouselArrowIcon direction="next" />
-              </button>
-            </div>
-            <p className="text-xs font-medium tabular-nums text-zinc-600 sm:text-sm">
-              {String(currentIndex + 1).padStart(2, "0")} / {String(featuredProjects.length).padStart(2, "0")}
-            </p>
-          </div>
+          <p className="shrink-0 pb-1 text-xs font-medium text-zinc-950 sm:text-sm">
+            {String(currentIndex + 1).padStart(2, "0")} / {String(featuredProjects.length).padStart(2, "0")}
+          </p>
         </FadeIn>
 
         <FadeIn delay={0.15}>
@@ -332,8 +308,8 @@ export default function ProjectsList() {
             </div>
           </div>
 
-          <p className="mt-1 text-center text-[11px] font-medium text-zinc-500 sm:hidden">
-            Swipe or use arrows to browse
+          <p className="mt-1 text-center text-[11px] font-medium text-zinc-950 sm:hidden">
+            Swipe to browse
           </p>
         </FadeIn>
       </div>

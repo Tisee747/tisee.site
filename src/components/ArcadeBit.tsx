@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { ArcadeGame } from "@/data/arcadeGames";
-import { cn } from "@/lib/utils";
 
 interface ArcadeBitProps {
   game: ArcadeGame;
@@ -46,18 +45,10 @@ export default function ArcadeBit({
   const [pokeOverride, setPokeOverride] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [adjustingShades, setAdjustingShades] = useState(false);
-  const [offsetX, setOffsetX] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [bubbleOnLeft, setBubbleOnLeft] = useState(false);
 
   const pokeCountRef = useRef(0);
   const pokeTimerRef = useRef<number | null>(null);
   const shadesTimerRef = useRef<number | null>(null);
-  const draggingRef = useRef(false);
-  const offsetXRef = useRef(0);
-  const dragStartXRef = useRef(0);
-  const dragStartOffsetRef = useRef(0);
-  const movedDuringDragRef = useRef(false);
 
   const comments = game.bitComments;
   const currentLine =
@@ -76,7 +67,7 @@ export default function ArcadeBit({
     }, durationMs);
   }, []);
 
-  // Calmly rotate Cool Bit's commentary & trigger periodic shades-adjust idle animation
+  // Rotate game commentary & occasionally adjust sunglasses
   useEffect(() => {
     if (hidden) return;
 
@@ -91,7 +82,7 @@ export default function ArcadeBit({
 
     const idleShadesInterval = !shouldReduceMotion
       ? window.setInterval(() => {
-          if (!document.hidden && !draggingRef.current) {
+          if (!document.hidden) {
             triggerShadesPose(1550);
           }
         }, 7800)
@@ -133,44 +124,6 @@ export default function ArcadeBit({
     }
   }, [comments.length, shouldReduceMotion, triggerShadesPose]);
 
-  const handleDesktopPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-    draggingRef.current = true;
-    movedDuringDragRef.current = false;
-    dragStartXRef.current = event.clientX;
-    dragStartOffsetRef.current = offsetXRef.current;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const handleDesktopPointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (!draggingRef.current) return;
-    const dx = event.clientX - dragStartXRef.current;
-    if (!movedDuringDragRef.current && Math.abs(dx) >= 10) {
-      movedDuringDragRef.current = true;
-      setIsDragging(true);
-    }
-    if (movedDuringDragRef.current) {
-      const maxX = Math.max(0, window.innerWidth - 120);
-      const nextX = Math.max(0, Math.min(maxX, dragStartOffsetRef.current + dx));
-      offsetXRef.current = nextX;
-      setOffsetX(nextX);
-      setBubbleOnLeft(nextX > window.innerWidth * 0.52);
-    }
-  };
-
-  const handleDesktopPointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (!draggingRef.current) return;
-    draggingRef.current = false;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    if (movedDuringDragRef.current) {
-      setIsDragging(false);
-      return;
-    }
-    handlePoke();
-  };
-
   if (hidden) return null;
 
   const spriteSrc = adjustingShades
@@ -196,6 +149,7 @@ export default function ArcadeBit({
             width={68}
             height={68}
             priority
+            draggable={false}
             className="h-16 w-16 select-none object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.6)] transition-transform duration-200 group-active:scale-95"
           />
         </button>
@@ -236,36 +190,15 @@ export default function ArcadeBit({
 
   return (
     <div
-      className={cn(
-        "pointer-events-none fixed bottom-5 left-5 z-30 hidden items-end gap-3 lg:flex",
-        bubbleOnLeft && "flex-row-reverse",
-      )}
-      style={{
-        transform: `translate3d(${offsetX}px, 0, 0)`,
-      }}
+      className="pointer-events-none fixed bottom-5 left-5 z-30 hidden items-end gap-3 lg:flex"
       aria-label="Cool Bit arcade host"
     >
       <button
         type="button"
-        onPointerDown={handleDesktopPointerDown}
-        onPointerMove={handleDesktopPointerMove}
-        onPointerUp={handleDesktopPointerUp}
-        onPointerCancel={() => {
-          draggingRef.current = false;
-          setIsDragging(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            handlePoke();
-          }
-        }}
+        onClick={handlePoke}
         aria-label="Talk to Cool Bit"
-        title="Click Bit for another take, or drag to move"
-        className={cn(
-          "pointer-events-auto group relative flex h-[84px] w-[84px] shrink-0 touch-none select-none flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-[#07060D]",
-          isDragging ? "cursor-grabbing" : "cursor-pointer",
-        )}
+        title="Click Bit for another take"
+        className="pointer-events-auto group relative flex h-[84px] w-[84px] shrink-0 cursor-pointer select-none flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-4 focus-visible:ring-offset-[#07060D]"
       >
         <motion.div
           animate={
@@ -304,29 +237,18 @@ export default function ArcadeBit({
         <Image src="/images/bit/bit-cat-cool-shades.webp" alt="" width={16} height={16} />
       </span>
 
-      {/* Speech bubble positioned cleanly to the RIGHT of Cool Bit */}
+      {/* Speech bubble cleanly positioned to the RIGHT of Cool Bit */}
       <AnimatePresence mode="wait">
         {!dismissed && (
           <motion.div
             key={currentLine}
-            initial={
-              shouldReduceMotion
-                ? false
-                : { opacity: 0, x: bubbleOnLeft ? 6 : -6, scale: 0.96 }
-            }
+            initial={shouldReduceMotion ? false : { opacity: 0, x: -6, scale: 0.96 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={
-              shouldReduceMotion
-                ? undefined
-                : { opacity: 0, x: bubbleOnLeft ? 4 : -4, scale: 0.96 }
-            }
+            exit={shouldReduceMotion ? undefined : { opacity: 0, x: -4, scale: 0.96 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className={cn(
-              "pointer-events-auto relative mb-2 max-w-[285px] rounded-2xl border border-amber-200/20 bg-[#141122]/92 py-2.5 pl-3.5 pr-8 text-[13.5px] font-medium leading-[1.45] text-amber-50/95 shadow-[0_14px_38px_rgba(0,0,0,0.68)] backdrop-blur-md",
-              bubbleOnLeft ? "rounded-br-sm" : "rounded-bl-sm",
-            )}
+            className="pointer-events-auto relative mb-2 max-w-[285px] rounded-2xl rounded-bl-sm border border-amber-200/20 bg-[#141122]/92 py-2.5 pl-3.5 pr-8 text-[13.5px] font-medium leading-[1.45] text-amber-50/95 shadow-[0_14px_38px_rgba(0,0,0,0.68)] backdrop-blur-md"
           >
             <p className="m-0">{currentLine}</p>
 
@@ -341,12 +263,7 @@ export default function ArcadeBit({
 
             <span
               aria-hidden="true"
-              className={cn(
-                "absolute bottom-3.5 h-3 w-3 rotate-45 bg-[#141122]",
-                bubbleOnLeft
-                  ? "-right-[6px] border-r border-t border-amber-200/20"
-                  : "-left-[6px] border-b border-l border-amber-200/20",
-              )}
+              className="absolute -left-[6px] bottom-3.5 h-3 w-3 rotate-45 border-b border-l border-amber-200/20 bg-[#141122]"
             />
           </motion.div>
         )}

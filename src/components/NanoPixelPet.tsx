@@ -8,30 +8,51 @@ import { useWorldTransition } from "@/components/WorldTransition";
 
 type BitPose = "sit" | "blink" | "groom";
 
+interface BitMessage {
+  text: string;
+  hint?: string;
+}
+
 const POSE_SPRITES: Record<BitPose, string> = {
   sit: "/images/bit/bit-cat.webp",
   blink: "/images/bit/bit-cat-blink.webp",
   groom: "/images/bit/bit-cat-lick.webp",
 };
 
-const SECTION_LINES: Record<string, string> = {
-  experience:
-    "Work Experience: where Tisee built backend services, automation workflows, and web apps.",
-  capabilities:
-    "Core Stack: the languages, frameworks, and tools Tisee works with day to day.",
-  projects:
-    "Featured Projects: selected software and AI builds you can inspect in detail.",
-  contact:
-    "Reach Out: want to collaborate or hire Tisee? Email and social links are right here.",
+const SECTION_LINES: Record<string, BitMessage> = {
+  experience: {
+    text: "Work Experience: where Tisee built backend services, automation workflows, and web apps.",
+  },
+  capabilities: {
+    text: "Core Stack: the languages, frameworks, and tools Tisee works with day to day.",
+  },
+  projects: {
+    text: "Featured Projects: selected software and AI builds you can inspect in detail.",
+  },
+  contact: {
+    text: "Reach Out: want to collaborate or hire Tisee? Email and social links are right here.",
+    hint: "(or click me if you want a quick game break first)",
+  },
 };
 
-const TOP_RETURN_LINE =
-  "Back at the top. You can read the intro or open Tisee's resume from here.";
+const TOP_RETURN_MESSAGE: BitMessage = {
+  text: "Back at the top. You can read the intro or open Tisee's resume from here.",
+  hint: "(psst... click me if you want to play something fun)",
+};
 
-const IDLE_LINES = [
-  "Want a quick break? Click me to jump into the arcade and play 5 browser games!",
-  "I guard the only doorway to Tisee's game room. Click me whenever you want to play.",
-  "Still browsing? Take your time, I will just groom my paws right here.",
+const IDLE_MESSAGES: BitMessage[] = [
+  {
+    text: "Still browsing? Take your time, I will just groom my paws right here.",
+    hint: "(psst... click me if you want to see something fun)",
+  },
+  {
+    text: "Fun fact: there is a secret side to this website.",
+    hint: "(click me to find it)",
+  },
+  {
+    text: "Need a quick break from reading resumes?",
+    hint: "(click me to play something fun)",
+  },
 ];
 
 function DismissIcon() {
@@ -59,7 +80,7 @@ export default function NanoPixelPet() {
 
   const isPlayPage = pathname === "/play";
 
-  const [line, setLine] = useState<string | null>(null);
+  const [message, setMessage] = useState<BitMessage | null>(null);
   const [hovered, setHovered] = useState(false);
   const [pose, setPose] = useState<BitPose>("sit");
 
@@ -83,25 +104,25 @@ export default function NanoPixelPet() {
     router.prefetch("/play");
   }, [router]);
 
-  const speak = useCallback((text: string, durationMs = 7200) => {
+  const speak = useCallback((nextMessage: BitMessage, durationMs = 7600) => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
     }
-    setLine(text);
+    setMessage(nextMessage);
 
     hideTimerRef.current = window.setTimeout(() => {
-      setLine(null);
+      setMessage(null);
       hideTimerRef.current = null;
     }, durationMs);
   }, []);
 
-  const dismissLine = useCallback(() => {
+  const dismissMessage = useCallback(() => {
     introRunningRef.current = false;
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
-    setLine(null);
+    setMessage(null);
   }, []);
 
   // Gentle stationary cat idle loop: occasional blink & paw-licking grooming
@@ -154,7 +175,7 @@ export default function NanoPixelPet() {
     };
   }, [isPlayPage, shouldReduceMotion]);
 
-  // Greeting sequence on load
+  // First-dialog greeting with subtle hidden hint so visitors notice Bit is interactive
   useEffect(() => {
     if (isPlayPage) return;
 
@@ -167,35 +188,31 @@ export default function NanoPixelPet() {
         if (!introRunningRef.current) return;
         introRunningRef.current = false;
         speak(
-          "This is the full project archive. Filter by category, or click me anytime to open the arcade.",
-          7200,
+          {
+            text: "This is the full project archive. Filter by category to explore Tisee's work.",
+            hint: "(psst... click me if you want to play something fun)",
+          },
+          8200,
         );
-      }, 500);
+      }, 450);
       return () => window.clearTimeout(t);
     }
 
-    const t1 = window.setTimeout(() => {
+    const t = window.setTimeout(() => {
       if (introRunningRef.current) {
         speak(
-          "Hi! I'm Bit, Tisee's site guide. Scroll around and I'll walk you through each section.",
-          5600,
-        );
-      }
-    }, 500);
-
-    const t2 = window.setTimeout(() => {
-      if (introRunningRef.current) {
-        speak(
-          "Click me anytime to step into the arcade and play 5 original browser games.",
-          6800,
+          {
+            text: "Hi! I'm Bit, Tisee's site guide. Scroll around and I'll walk you through each section.",
+            hint: "(psst... click me if you want to play something fun)",
+          },
+          9000,
         );
         introRunningRef.current = false;
       }
-    }, 6300);
+    }, 450);
 
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
+      window.clearTimeout(t);
     };
   }, [pathname, isPlayPage, speak]);
 
@@ -213,7 +230,7 @@ export default function NanoPixelPet() {
         if (visitedSectionRef.current && lastSectionRef.current !== "top") {
           lastSectionRef.current = "top";
           introRunningRef.current = false;
-          speak(TOP_RETURN_LINE, 6000);
+          speak(TOP_RETURN_MESSAGE, 6800);
         }
         return;
       }
@@ -236,9 +253,9 @@ export default function NanoPixelPet() {
       lastSectionRef.current = activeId;
       introRunningRef.current = false;
 
-      const nextText = SECTION_LINES[activeId];
-      if (nextText) {
-        speak(nextText, 7500);
+      const nextMsg = SECTION_LINES[activeId];
+      if (nextMsg) {
+        speak(nextMsg, 7500);
       }
     };
 
@@ -263,9 +280,9 @@ export default function NanoPixelPet() {
 
       idleTimerRef.current = window.setTimeout(() => {
         introRunningRef.current = false;
-        const nextLine = IDLE_LINES[idleIdxRef.current % IDLE_LINES.length];
+        const nextMsg = IDLE_MESSAGES[idleIdxRef.current % IDLE_MESSAGES.length];
         idleIdxRef.current += 1;
-        speak(nextLine, 6200);
+        speak(nextMsg, 6800);
         resetIdle();
       }, 20000);
     };
@@ -293,7 +310,11 @@ export default function NanoPixelPet() {
   if (isPlayPage) return null;
 
   const activePose: BitPose = shouldReduceMotion || hovered ? "sit" : pose;
-  const displayText = hovered ? "Click me to enter the arcade!" : line;
+  const displayMessage: BitMessage | null = hovered
+    ? {
+        text: "Curious? Click me to see what's hidden here.",
+      }
+    : message;
 
   const handleOpenArcade = () => {
     const rect = buttonRef.current?.getBoundingClientRect();
@@ -319,8 +340,8 @@ export default function NanoPixelPet() {
         }}
         onFocus={prefetchArcade}
         onMouseLeave={() => setHovered(false)}
-        aria-label="Click Bit to open the arcade"
-        title="Click to play games"
+        aria-label="Click Bit to unlock something fun"
+        title="Psst... click me"
         className="pointer-events-auto group relative flex h-[68px] w-[68px] shrink-0 cursor-pointer select-none flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4 sm:h-[78px] sm:w-[78px]"
       >
         <motion.div
@@ -365,23 +386,28 @@ export default function NanoPixelPet() {
 
       {/* Speech bubble cleanly positioned to the RIGHT of Bit */}
       <AnimatePresence mode="wait">
-        {displayText && (
+        {displayMessage && (
           <motion.div
-            key={displayText}
+            key={`${displayMessage.text}-${displayMessage.hint ?? ""}`}
             initial={shouldReduceMotion ? false : { opacity: 0, x: -6, scale: 0.96 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={shouldReduceMotion ? undefined : { opacity: 0, x: -4, scale: 0.96 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className="pointer-events-auto relative mb-1.5 max-w-[min(248px,calc(100vw-6.5rem))] rounded-2xl rounded-bl-sm border border-zinc-200/95 bg-white/95 py-2.5 pl-3.5 pr-8 text-[13px] font-normal leading-[1.45] text-zinc-800 shadow-[0_12px_32px_rgba(9,9,11,0.12)] backdrop-blur-md sm:max-w-[292px] sm:text-[13.5px]"
+            className="pointer-events-auto relative mb-1.5 max-w-[min(256px,calc(100vw-6.5rem))] rounded-2xl rounded-bl-sm border border-zinc-200/95 bg-white/95 py-2.5 pl-3.5 pr-8 text-[13px] font-normal leading-[1.45] text-zinc-800 shadow-[0_12px_32px_rgba(9,9,11,0.12)] backdrop-blur-md sm:max-w-[310px] sm:text-[13.5px]"
           >
-            <p className="m-0">{displayText}</p>
+            <p className="m-0">{displayMessage.text}</p>
+            {displayMessage.hint && (
+              <p className="m-0 mt-1 text-[11.5px] font-medium text-zinc-500 sm:text-[12px]">
+                {displayMessage.hint}
+              </p>
+            )}
 
             {!hovered && (
               <button
                 type="button"
-                onClick={dismissLine}
+                onClick={dismissMessage}
                 aria-label="Dismiss guide message"
                 className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-red-500/15 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
               >

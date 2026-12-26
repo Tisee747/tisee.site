@@ -1,0 +1,1508 @@
+<!DOCTYPE html><html lang="en"><head><script data-sekai-error-recorder="mcp">(function(){var E=window.__sekaiErrors=window.__sekaiErrors||[];
+window.addEventListener('error',function(e){E.push({t:'error',m:String(e.message||''),s:String(e.filename||''),l:e.lineno||0});});
+window.addEventListener('unhandledrejection',function(e){var r=e.reason;E.push({t:'unhandledrejection',m:String(r&&r.message||r||'')});});})();</script>
+<script data-sekai-audio-runtime="sekai-mcp">
+/* Sekai audio runtime (sekai-mcp), window.sekaiAudio.
+ *
+ * Injected into every uploaded game so short sounds play the way Howler, Phaser and PixiJS Sound play them: each Sekai
+ * CDN sound is downloaded once, decoded into an AudioBuffer, and every play is a fresh AudioBufferSourceNode through a
+ * GainNode. Overlaps are free, the start is sample-accurate, and volume works on iOS, where HTMLMediaElement.volume is
+ * read-only and always 1. A pool of <audio> elements per sound (dozens of media players on an iPhone) is what this
+ * replaces.
+ *
+ * This runtime is the only place in a Sekai game that requests anything, and it only GETs sound files from Sekai's own
+ * CDN hosts (no credentials). Game code still makes no network calls. A url on any other host, or a browser without Web
+ * Audio, falls back to one <audio> element per url.
+ *
+ *   sekaiAudio.preload(urls)                    -> Promise, resolves when every url is decoded (or has failed)
+ *   sekaiAudio.play(url, {volume, rate, offset, duration, loop, fadeOut})  -> voice {stop(fadeSec), setVolume, setRate} or null
+ *   sekaiAudio.playMusic(urlOrAudioElement, {volume, loop}) / pauseMusic() / stopMusic()
+ *   sekaiAudio.setVolume('master' | 'sfx' | 'music', v) / setMuted(bool) / unlock() / isReady(url)
+ *
+ * The owner's per-sound volume from the app's Edit panel (window.sekaiEditable music/sfx item `volume`) applies on top.
+ * The upload replaces any copy of this script with the current one, so a pasted copy used for local testing is safe.
+ * Idempotent: a page that already has window.sekaiAudio keeps it.
+ */
+(function sekaiAudioRuntime() {
+  if (window.sekaiAudio) return;
+
+  var HOSTS = ['prod-data.sekai.chat', 'stage-data.sekai.chat', 'develop-data.sekai.chat'];
+  var LATE_LIMIT = 0.25; // seconds: a one-shot that decodes later than this after its play() is dropped, not played late
+  var ctx = null, master = null, buses = {}, levels = { master: 1, sfx: 1, music: 1 }, muted = false;
+  var buffers = {}, loading = {}, failed = {}, fallbacks = {}, voices = [];
+  var music = { el: null, node: null, gain: null, wanted: false, volume: 1, url: '' };
+
+  function clamp(v, lo, hi) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; }
+
+  function report(msg) {
+    try { (window.__sekaiErrors = window.__sekaiErrors || []).push({ t: 'sekai-audio', m: String(msg) }); } catch (e) { /* no record */ }
+  }
+
+  function onSekaiCdn(url) {
+    try {
+      var u = new URL(url, document.baseURI);
+      return u.protocol === 'https:' && HOSTS.indexOf(u.hostname) >= 0;
+    } catch (e) { return false; }
+  }
+
+  function context() {
+    if (ctx) return ctx;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      ctx = new AC();
+      master = ctx.createGain();
+      master.connect(ctx.destination);
+      buses.sfx = ctx.createGain(); buses.sfx.connect(master);
+      buses.music = ctx.createGain(); buses.music.connect(master);
+      applyLevels();
+    } catch (e) { ctx = null; report('AudioContext: ' + e); }
+    return ctx;
+  }
+
+  function applyLevels() {
+    if (!ctx) return;
+    master.gain.value = muted ? 0 : levels.master;
+    buses.sfx.gain.value = levels.sfx;
+    buses.music.gain.value = levels.music;
+  }
+
+  // The owner's volume for a sound, set in the app's Edit panel on the slot whose value is this url.
+  function slotVolume(url) {
+    var t = window.sekaiEditable;
+    if (!t || typeof t !== 'object') return 1;
+    var cats = ['sfx', 'music'];
+    for (var c = 0; c < cats.length; c++) {
+      var items = t[cats[c]];
+      if (!Array.isArray(items)) continue;
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it && it.value === url && typeof it.volume === 'number') return clamp(it.volume, 0, 1);
+      }
+    }
+    return 1;
+  }
+
+  function decode(c, data) {
+    return new Promise(function (ok, no) {
+      var p = c.decodeAudioData(data, ok, no); // callback form for older Safari, promise form elsewhere
+      if (p && typeof p.then === 'function') p.then(ok, no);
+    });
+  }
+
+  function load(url) {
+    url = String(url || '');
+    if (!url) return Promise.resolve(false);
+    if (buffers[url]) return Promise.resolve(true);
+    if (failed[url]) return Promise.resolve(false);
+    if (loading[url]) return loading[url];
+    var c = context();
+    if (!c || !onSekaiCdn(url) || typeof fetch !== 'function') {
+      failed[url] = true;
+      return Promise.resolve(false);
+    }
+    loading[url] = fetch(url, { mode: 'cors', credentials: 'omit' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(function (data) { return decode(c, data); })
+      .then(function (buf) { buffers[url] = buf; return true; })
+      .catch(function (e) { failed[url] = true; report('load ' + url + ': ' + (e && e.message || e)); return false; })
+      .then(function (ok) { delete loading[url]; return ok; });
+    return loading[url];
+  }
+
+  function preload(urls) {
+    var list = Array.isArray(urls) ? urls : [urls];
+    return Promise.all(list.map(load)).then(function (r) { return r.every(Boolean); });
+  }
+
+  // One <audio> per url: the declarative path, for a url off Sekai's CDN or a browser without Web Audio.
+  function playFallback(url, o) {
+    var a = fallbacks[url];
+    if (!a) {
+      a = fallbacks[url] = new Audio(url);
+      a.preload = 'auto';
+    }
+    try {
+      a.loop = !!o.loop;
+      a.volume = clamp(o.volume === undefined ? 1 : o.volume, 0, 1) * slotVolume(url) * (muted ? 0 : levels.master * levels.sfx);
+      a.playbackRate = clamp(o.rate || 1, 0.5, 4);
+      a.currentTime = o.offset || 0;
+      var p = a.play(); if (p && p.catch) p.catch(function () {});
+    } catch (e) { report('fallback ' + url + ': ' + e); }
+    return {
+      stop: function () { try { a.pause(); } catch (e) {} },
+      setVolume: function (v) { try { a.volume = clamp(v, 0, 1); } catch (e) {} },
+      setRate: function (r) { try { a.playbackRate = clamp(r, 0.5, 4); } catch (e) {} }
+    };
+  }
+
+  function start(url, o, voice) {
+    var c = ctx, buf = buffers[url];
+    var src = c.createBufferSource(), g = c.createGain();
+    src.buffer = buf;
+    src.loop = !!o.loop;
+    src.playbackRate.value = clamp(o.rate || 1, 0.25, 4);
+    var offset = clamp(o.offset || 0, 0, Math.max(0, buf.duration - 0.01));
+    var base = clamp(o.volume === undefined ? 1 : o.volume, 0, 4);
+    var t = c.currentTime;
+    g.gain.setValueAtTime(base * slotVolume(url), t);
+    src.connect(g); g.connect(buses.sfx);
+    if (o.loop) {
+      src.start(t, offset);
+    } else if (o.duration) {
+      var dur = Math.min(clamp(o.duration, 0.005, buf.duration), buf.duration - offset);
+      var end = t + dur / src.playbackRate.value, fade = Math.min(clamp(o.fadeOut || 0.012, 0.001, 2), dur / 2);
+      g.gain.setValueAtTime(base * slotVolume(url), Math.max(t, end - fade));
+      g.gain.linearRampToValueAtTime(0.0001, end);
+      src.start(t, offset, dur + 0.01);
+    } else {
+      src.start(t, offset);
+    }
+    voice.src = src; voice.gain = g; voice.base = base;
+    voices.push(voice);
+    src.onended = function () {
+      var i = voices.indexOf(voice); if (i >= 0) voices.splice(i, 1);
+      try { g.disconnect(); } catch (e) {}
+    };
+  }
+
+  function play(url, opts) {
+    url = String(url || '');
+    if (!url) return null;
+    var o = opts || {};
+    var c = context();
+    if (!c || failed[url] || !onSekaiCdn(url)) return playFallback(url, o);
+    if (c.state === 'suspended') { try { c.resume(); } catch (e) {} }
+    var voice = {
+      src: null, gain: null, base: 1, url: url, cancelled: false,
+      stop: function (fadeSec) {
+        voice.cancelled = true;
+        if (!voice.src) return;
+        try {
+          var now = ctx.currentTime, f = clamp(fadeSec || 0, 0, 5);
+          voice.gain.gain.cancelScheduledValues(now);
+          voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+          voice.gain.gain.linearRampToValueAtTime(0.0001, now + f + 0.005);
+          voice.src.stop(now + f + 0.01);
+        } catch (e) {}
+      },
+      setVolume: function (v) {
+        voice.base = clamp(v, 0, 4);
+        if (voice.gain) voice.gain.gain.setValueAtTime(voice.base * slotVolume(url), ctx.currentTime);
+      },
+      setRate: function (r) { if (voice.src) voice.src.playbackRate.setValueAtTime(clamp(r, 0.25, 4), ctx.currentTime); }
+    };
+    if (buffers[url]) { start(url, o, voice); return voice; }
+    var asked = c.currentTime;
+    load(url).then(function (ok) {
+      if (voice.cancelled) return;
+      if (!ok) { playFallback(url, o); return; }
+      if (!o.loop && ctx.currentTime - asked > LATE_LIMIT) return; // a late one-shot is worse than none
+      start(url, o, voice);
+    });
+    return voice;
+  }
+
+  function refreshVolumes() {
+    for (var i = 0; i < voices.length; i++) {
+      var v = voices[i];
+      try { v.gain.gain.setValueAtTime(v.base * slotVolume(v.url), ctx.currentTime); } catch (e) {}
+    }
+    if (music.el) setMusicVolume();
+  }
+
+  function setMusicVolume() {
+    var el = music.el, v = clamp(music.volume, 0, 1) * slotVolume(music.url || el.currentSrc || el.src);
+    if (music.gain) { music.gain.gain.value = v; el.volume = 1; } else el.volume = v * (muted ? 0 : levels.master * levels.music);
+  }
+
+  function playMusic(target, opts) {
+    var o = opts || {};
+    var el = target && target.tagName === 'AUDIO' ? target : null;
+    if (!el) {
+      var url = String(target || '');
+      if (!url) return null;
+      el = music.el && !music.el.hasAttribute('data-sekai-slot') ? music.el : new Audio();
+      if (el.src !== url) { el.crossOrigin = 'anonymous'; el.src = url; }
+      music.url = url;
+    } else {
+      music.url = '';
+    }
+    if (music.el && music.el !== el) { try { music.el.pause(); } catch (e) {} }
+    if (music.el !== el) {
+      music.el = el; music.node = null; music.gain = null;
+      var c = context();
+      if (c && (el.crossOrigin === 'anonymous' || onSekaiCdn(el.currentSrc || el.src))) {
+        try {
+          if (!el.crossOrigin) { el.crossOrigin = 'anonymous'; if (el.src) el.load(); }
+          music.node = c.createMediaElementSource(el);
+          music.gain = c.createGain();
+          music.node.connect(music.gain); music.gain.connect(buses.music);
+        } catch (e) { music.node = null; music.gain = null; report('music routing: ' + e); }
+      }
+    }
+    el.loop = o.loop === undefined ? true : !!o.loop;
+    music.volume = o.volume === undefined ? 1 : o.volume;
+    music.wanted = true;
+    setMusicVolume();
+    if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+    if (!document.hidden) { var p = el.play(); if (p && p.catch) p.catch(function () {}); }
+    return el;
+  }
+
+  function pauseMusic() { music.wanted = false; if (music.el) { try { music.el.pause(); } catch (e) {} } }
+  function stopMusic() { pauseMusic(); if (music.el) { try { music.el.currentTime = 0; } catch (e) {} } }
+
+  function unlock() {
+    try { if ('audioSession' in navigator) navigator.audioSession.type = 'playback'; } catch (e) {}
+    var c = context();
+    if (!c) return;
+    try {
+      if (c.state === 'suspended') c.resume();
+      var s = c.createBufferSource();
+      s.buffer = c.createBuffer(1, 1, 22050);
+      s.connect(c.destination);
+      s.start(0);
+    } catch (e) {}
+    if (music.wanted && music.el && music.el.paused && !document.hidden) {
+      var p = music.el.play(); if (p && p.catch) p.catch(function () {});
+    }
+  }
+
+  ['touchstart', 'touchend', 'mousedown', 'pointerdown', 'click', 'keydown'].forEach(function (type) {
+    document.addEventListener(type, unlock, { capture: true, passive: true });
+  });
+  window.addEventListener('message', function (event) {
+    var msg = event.data;
+    if (msg && msg.origin === 'sekai_gaming_iframe_api' && msg.type === 'receive_audio_unlock') unlock();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (ctx && ctx.state === 'running') { try { ctx.suspend(); } catch (e) {} }
+      if (music.el) { try { music.el.pause(); } catch (e) {} }
+    } else {
+      if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+      if (music.wanted && music.el) { var p = music.el.play(); if (p && p.catch) p.catch(function () {}); }
+    }
+  });
+
+  window.sekaiAudio = {
+    version: 1,
+    preload: preload,
+    play: play,
+    playMusic: playMusic,
+    pauseMusic: pauseMusic,
+    stopMusic: stopMusic,
+    unlock: unlock,
+    refreshVolumes: refreshVolumes,
+    isReady: function (url) { return !!buffers[String(url || '')]; },
+    setVolume: function (bus, v) {
+      if (!(bus in levels)) return;
+      levels[bus] = clamp(v, 0, 1);
+      applyLevels();
+      if (music.el && !music.gain) setMusicVolume(); // fallback <audio> elements pick the level up on their next play
+    },
+    setMuted: function (m) {
+      muted = !!m;
+      applyLevels();
+      if (music.el) { music.el.muted = muted; }
+    }
+  };
+})();
+
+</script>
+
+<script data-sekai-editable-runtime="sekai-mcp">
+/* Sekai preview-editing runtime (sekai-mcp copy).
+ *
+ * Injected by sekai_publish_game into a game that does not already carry the
+ * Sekai editable bridge, so the Sekai app's Edit panel can talk to it. It is a
+ * port of the g3 backend's reference bridge (sekai-backend-g3
+ * app/router_web_backend/game/prompt/modular_prompt/phase2_prompt_builder.py,
+ * section "SEKAI EDITABLE METADATA"), which is what every g3-generated game
+ * ships. Same postMessage protocol (origin 'sekai_gaming_iframe_api'):
+ *   get_editable_metadata -> receive_editable_metadata  (window.sekaiEditable)
+ *   apply_change          -> receive_apply_change       (live edit, no reload)
+ *   set_audio_volume                                   (music / sfx volume)
+ *   get_current_html      -> receive_current_html
+ *   reset_changes                                      (location.reload)
+ *
+ * Two rules this file must keep:
+ *  - it never spells out the table assignment (dot access followed by "= {"):
+ *    g3's save path rewrites the FIRST such assignment in the html, which
+ *    must be the author's (or the injected) table, never this runtime;
+ *  - it reads the table lazily (window['sekaiEditable'] at call time), so a
+ *    table assigned later in the body, or by a deferred module, still wins.
+ *
+ * Idempotent: a page that already defines window.__sekaiEditableRuntime is
+ * left alone.
+ */
+(function sekaiEditableRuntime() {
+  if (window.__sekaiEditableRuntime) return;
+  window.__sekaiEditableRuntime = 'sekai-mcp';
+
+  var KEY = 'sekaiEditable';
+  var CATEGORIES = ['tune', 'images', 'videos', 'music', 'sfx', 'colors', 'text',
+    'prompts', 'voices', 'fonts', 'models'];
+
+  // The table, normalised to the 11-category shape the editor expects.
+  function table() {
+    var t = window[KEY];
+    if (!t || typeof t !== 'object') {
+      t = {};
+      window[KEY] = t;
+    }
+    for (var i = 0; i < CATEGORIES.length; i++) {
+      if (!Array.isArray(t[CATEGORIES[i]])) t[CATEGORIES[i]] = [];
+    }
+    return t;
+  }
+
+  function getConfig(category, id, fallback) {
+    var t = window[KEY];
+    var arr = t && t[category];
+    if (!Array.isArray(arr)) return fallback;
+    for (var j = 0; j < arr.length; j++) {
+      if (arr[j] && arr[j].id === id) {
+        var v = arr[j].value;
+        return (v === undefined || v === null || v === '') ? fallback : v;
+      }
+    }
+    return fallback;
+  }
+
+  function setNestedValue(obj, path, value) {
+    var parts = String(path).split('.');
+    var current = obj;
+    for (var k = 0; k < parts.length - 1; k++) {
+      if (!current[parts[k]]) current[parts[k]] = {};
+      current = current[parts[k]];
+    }
+    current[parts[parts.length - 1]] = value;
+  }
+
+  function applyToElement(item, value) {
+    var el = document.querySelector(item.selector);
+    if (!el) return false;
+    if (el.tagName === 'AUDIO') {
+      var wasPlaying = !el.paused;
+      el.src = value;
+      el.load();
+      if (typeof item.volume === 'number') el.volume = Math.min(1, Math.max(0, item.volume));
+      if (wasPlaying) el.play().catch(function () {});
+    } else if (el.tagName === 'VIDEO') {
+      el.src = value;
+      el.load();
+    } else if (item.property === 'src') {
+      el.src = value;
+    } else if (item.property === 'backgroundImage') {
+      el.style.backgroundImage = "url('" + value + "')";
+    } else if (item.property === 'placeholder') {
+      el.placeholder = value;
+    } else if (item.property === 'fontFamily') {
+      el.style.fontFamily = value;
+    } else {
+      el.textContent = value;
+    }
+    return true;
+  }
+
+  function applyItem(item, value) {
+    if (item.cssVar) {
+      document.documentElement.style.setProperty(item.cssVar, value);
+      return true;
+    }
+    if (item.path) {
+      setNestedValue(window, item.path, value);
+      return true;
+    }
+    if (item.selector) return applyToElement(item, value);
+    return true; // value-only slot: the game reads it back through getConfig
+  }
+
+  function applyAllEditableValues() {
+    var t = table();
+    for (var c = 0; c < CATEGORIES.length; c++) {
+      var items = t[CATEGORIES[c]];
+      for (var n = 0; n < items.length; n++) {
+        var item = items[n];
+        if (!item || item.value === undefined || item.value === null || item.value === '') continue;
+        try { applyItem(item, item.value); } catch (e) { /* keep going */ }
+      }
+    }
+    try { window.dispatchEvent(new CustomEvent('sekai:editable-applied')); } catch (e) { /* old engines */ }
+  }
+
+  function findItem(id) {
+    var t = table();
+    for (var c = 0; c < CATEGORIES.length; c++) {
+      var items = t[CATEGORIES[c]];
+      for (var n = 0; n < items.length; n++) {
+        if (items[n] && items[n].id === id) return items[n];
+      }
+    }
+    return null;
+  }
+
+  function applySingleChange(id, value, name, description, opts) {
+    var item = findItem(id);
+    if (!item) return false;
+    item.value = value;
+    if (name) item.name = name;
+    if (description) item.description = description;
+    if (opts) {
+      if (typeof opts.volume === 'number') item.volume = opts.volume;
+      if (opts.originalValue !== undefined) item.originalValue = opts.originalValue;
+      if (opts.coverUrl !== undefined) item.coverUrl = opts.coverUrl;
+    }
+    var ok = applyItem(item, value);
+    try {
+      window.dispatchEvent(new CustomEvent('sekai:editable-change', { detail: { id: id, value: value, item: item } }));
+    } catch (e) { /* old engines */ }
+    return ok;
+  }
+
+  function post(type, taskId, data) {
+    window.parent.postMessage({ origin: 'sekai_gaming_iframe_api', type: type, taskId: taskId, data: data }, '*');
+  }
+
+  window.addEventListener('message', function (event) {
+    var msg = event.data;
+    if (!msg || msg.origin !== 'sekai_gaming_iframe_api') return;
+    switch (msg.type) {
+      case 'get_editable_metadata':
+        post('receive_editable_metadata', msg.taskId, table());
+        break;
+      case 'apply_change': {
+        var d = msg.data || {};
+        var success = false;
+        try { success = applySingleChange(d.id, d.value, d.name, d.description, d); } catch (e) { success = false; }
+        post('receive_apply_change', msg.taskId, { success: success });
+        break;
+      }
+      case 'set_audio_volume': {
+        var vd = msg.data || {};
+        if (typeof vd.volume === 'number') {
+          var target = findItem(vd.id);
+          if (target) {
+            target.volume = vd.volume;
+            if (target.selector) {
+              var el = document.querySelector(target.selector);
+              if (el) el.volume = Math.min(1, Math.max(0, vd.volume));
+            }
+            // iOS ignores <audio>.volume; sounds played through window.sekaiAudio take the owner's volume on a gain node.
+            if (window.sekaiAudio && typeof window.sekaiAudio.refreshVolumes === 'function') {
+              try { window.sekaiAudio.refreshVolumes(); } catch (e) { /* the game keeps playing */ }
+            }
+          }
+        }
+        break;
+      }
+      case 'get_current_html':
+        post('receive_current_html', msg.taskId, { html: document.documentElement.outerHTML });
+        break;
+      case 'reset_changes':
+        location.reload();
+        break;
+    }
+  });
+
+  window.getConfig = window.getConfig || getConfig;
+  window.applyAllEditableValues = window.applyAllEditableValues || applyAllEditableValues;
+  window.sekaiApplyEditableValues = applyAllEditableValues;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyAllEditableValues);
+  } else {
+    applyAllEditableValues();
+  }
+})();
+
+</script>
+<script data-sekai-editable="sekai-mcp">
+window.sekaiEditable = {
+  "tune": [
+    {
+      "id": "starting_energy",
+      "label": "Starting Energy",
+      "type": "slider",
+      "value": 150,
+      "min": 0,
+      "max": 450.0,
+      "step": 1
+    },
+    {
+      "id": "hull",
+      "label": "Hull",
+      "type": "slider",
+      "value": 3,
+      "min": 0,
+      "max": 9.0,
+      "step": 1
+    },
+    {
+      "id": "enemy_speed",
+      "label": "Enemy Speed",
+      "type": "slider",
+      "value": 1,
+      "min": 0,
+      "max": 3.0,
+      "step": 1
+    }
+  ],
+  "images": [],
+  "videos": [],
+  "music": [
+    {
+      "id": "chiptune_upbeat",
+      "label": "Chiptune Upbeat",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-bgm/jams/8-Bit%20Tears.mp3",
+      "name": "Chiptune Upbeat",
+      "description": "Chiptune Upbeat"
+    }
+  ],
+  "sfx": [
+    {
+      "id": "laser",
+      "label": "Laser",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-music-sfx/auto/775b4d9fbb871d6e666e262f3b52c922.mp3",
+      "name": "Laser",
+      "description": "Laser"
+    },
+    {
+      "id": "pop",
+      "label": "Pop",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-music-sfx/auto/61be50e45892db158e07a17f0f91ee37.mp3",
+      "name": "Pop",
+      "description": "Pop"
+    },
+    {
+      "id": "power_up",
+      "label": "Power Up",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-music-sfx/auto/71c39cbc9aebd38db11b0eb015eb6348.mp3",
+      "name": "Power Up",
+      "description": "Power Up"
+    },
+    {
+      "id": "explosion",
+      "label": "Explosion",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-music-sfx/auto/7a8c054e6f175911bf11d15e3609e56c.mp3",
+      "name": "Explosion",
+      "description": "Explosion"
+    },
+    {
+      "id": "victory",
+      "label": "Victory",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-music-sfx/auto/c42c2e341cf0428b21230fe4e08f49dc.mp3",
+      "name": "Victory",
+      "description": "Victory"
+    },
+    {
+      "id": "defeat",
+      "label": "Defeat",
+      "type": "audio",
+      "value": "https://prod-data.sekai.chat/aiu-music-sfx/auto/626de560e8984ad1596509927d664dc8.mp3",
+      "name": "Defeat",
+      "description": "Defeat"
+    }
+  ],
+  "colors": [],
+  "text": [],
+  "prompts": [],
+  "voices": [],
+  "fonts": [],
+  "models": []
+};
+</script>
+<link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><title>Starpatch • Meowshift</title>
+<style>
+@font-face{font-family:Bubble;src:url('https://prod-data.sekai.chat/v3-games/chat-creation/fonts/fbaf6d0a-6797-4457-84af-8dcdc7f86207.otf');font-display:swap}
+*{margin:0;user-select:none;-webkit-user-select:none}
+html,body{height:100%}
+body{background:#100e2d;overflow:clip;display:grid;place-items:center;height:100%}
+canvas{touch-action:none;display:block;cursor:pointer;max-width:100%;max-height:100%;width:min(100%,64.102564vh);height:auto;aspect-ratio:400 / 624} 
+button{position:fixed;opacity:0;touch-action:manipulation;cursor:pointer;border:0;padding:0}button:focus-visible{opacity:1;background:transparent;outline:3px solid white;border-radius:10px}</style></head><body><canvas aria-label="Starpatch Meowshift. Protect the seed reactor from the Swarm."></canvas><script>
+if(typeof window.getConfig!=='function')window.getConfig=(c,i,d)=>d;
+const sounds=[
+getConfig('music','chiptune_upbeat','https://prod-data.sekai.chat/aiu-bgm/jams/8-Bit%20Tears.mp3'),
+getConfig('sfx','laser','https://prod-data.sekai.chat/aiu-music-sfx/auto/775b4d9fbb871d6e666e262f3b52c922.mp3'),
+getConfig('sfx','pop','https://prod-data.sekai.chat/aiu-music-sfx/auto/61be50e45892db158e07a17f0f91ee37.mp3'),
+getConfig('sfx','power_up','https://prod-data.sekai.chat/aiu-music-sfx/auto/71c39cbc9aebd38db11b0eb015eb6348.mp3'),
+getConfig('sfx','explosion','https://prod-data.sekai.chat/aiu-music-sfx/auto/7a8c054e6f175911bf11d15e3609e56c.mp3'),
+getConfig('sfx','victory','https://prod-data.sekai.chat/aiu-music-sfx/auto/c42c2e341cf0428b21230fe4e08f49dc.mp3'),
+getConfig('sfx','defeat','https://prod-data.sekai.chat/aiu-music-sfx/auto/626de560e8984ad1596509927d664dc8.mp3')
+],base=getConfig('tune','starting_energy',150),hp0=getConfig('tune','hull',3),pace=getConfig('tune','enemy_speed',1);
+let muted=false,started=false,lastS=[];
+function music(){if(muted||mode==='pause')window.sekaiAudio?.pauseMusic();else window.sekaiAudio?.playMusic(sounds[0],{volume:.19,loop:true})}
+function sound(i,vol=.4,rate=1){if(muted||!started||now-lastS[i]<(i===1?.14:.07))return;lastS[i]=now;window.sekaiAudio?.play(sounds[i],{volume:vol,rate})}
+let seq=0;
+const cv=document.querySelector('canvas'),g=cv.getContext('2d'),ink='#151334',white='#fff8e3',yellow='#ffda52',aqua='#60ffdf',red='#ff536b',pi=Math.PI,sin=Math.sin,cos=Math.cos,min=Math.min,max=Math.max,random=()=>Math.random();
+let H,T,D,B,scale,now=0;
+function resize(){scale=min(document.body.clientWidth/400,document.body.clientHeight/624);H=min(910,document.body.clientHeight/scale);T=112;B=H-184;D=(B-T)/depth;let k=min(3,devicePixelRatio*scale);cv.width=400*k;cv.height=H*k;cv.style.width=400*scale+'px';cv.style.height=H*scale+'px';g.setTransform(k,0,0,k,0,0);g.lineCap=g.lineJoin='round';g.textAlign='center';g.textBaseline='middle'}
+const depth=6;resize();addEventListener('resize',resize)
+function fill(c,w=0,s=ink){if(c){g.fillStyle=c;g.fill()}if(w){g.lineWidth=w;g.strokeStyle=s;g.stroke()}}
+function box(x,y,w,h,r,c,b,s){g.beginPath();g.roundRect(x,y,w,h,r);fill(c,b,s)}
+function oval(x,y,r,c,h=r,b,s){g.beginPath();g.ellipse(x,y,r,h,0,0,2*pi);fill(c,b,s)}
+function poly(c,w,...p){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();fill(c,w)}
+function line(c,w,...p){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);fill(null,w,c)}
+function txt(t,x,y,z,c=white,b=0,m=390){g.font='bold '+z+'px Bubble, Arial, sans-serif';if(b){g.strokeStyle=ink;g.lineWidth=b;g.strokeText(t,x,y,m)}g.fillStyle=c;g.fillText(t,x,y,m)}
+function at(x,y,s,fn,a=0){g.save();g.translate(x,y);g.rotate(a);g.scale(s,s);fn();g.restore()}
+function grad(y,h,...cs){let a=g.createLinearGradient(0,y,0,y+h);cs.forEach((c,i)=>a.addColorStop(i/(cs.length-1),c));return a}
+function bolt(x,y,s){at(x,y,s,()=>poly(yellow,2,-1,-12,8,-12,3,-3,9,-3,-5,13,-2,3,-9,3))}
+function glint(x,y,s,c){at(x,y,s,()=>poly(c,0,0,-8,2,-2,6,0,2,2,0,8,-2,2,-6,0,-2,-2))}
+function crystal(x,y,k,c=aqua){at(x,y,k,()=>{poly(c,2,0,-12,8,-4,6,7,0,12,-6,7,-8,-4);poly('#ffffffa8',0,0,-10,0,4,-6,-4);poly('#30247566',0,0,4,7,-4,5,6,0,11)})}
+function cat(i,x,y,k,p=0,hop=0,rank=1){
+let c=colors[i],u=sin(now*3+i+x*.03),up=rank===2,fur=['#ff9f46','#ffdb74','#abb3cc','#f7fbff','#746599','#f87250','#ffe1bd','#41335c'][i]||c
+at(x,y,k,()=>{
+oval(0,24,26,'#0c0a304d',6)
+if(i===1&&up){for(let j of [-1,1]){cat(1,j*15,j*3,.69,p,j*.1)}return}
+g.beginPath();g.moveTo(12,16);g.bezierCurveTo(31,27,34,4,29+u*3,2,29,2);fill(null,9,ink);fill(null,4,fur)
+for(let j of [-1,1]){
+box(j*10-7,14,14,11,5,'#664e88',2.5);line(white,2,j*10-3,21,j*10+3,21)
+if(i===1)at(j*21,1,.92,()=>{box(-8,-15,16,30,2,'#503c84',2.5);for(let n=0;n<3;n++)box(-5,-12+n*9,10,6,1,'#78cfff')},j*(.42+.13*u))
+if(i===3||i===7)at(j*19,-6,1,()=>{if(i===3)crystal(0,0,1.4,'#67eaff');else{line(ink,5,0,17,3,-18);oval(3,-19,4,c,4,2);line(white,1.7,2,-17,-3,-8,3,-9,0,0)}},j*.28)
+if(i===4){oval(j*23,-8+u*4,9,'#382a68',9,2.7);oval(j*23,-8+u*4,5,c);glint(j*23,-8+u*4,.7,white)}
+}
+box(-18,-1,36,22,8,up?'#ffb633':c,3);box(-11,5,22,13,4,ink);crystal(0,11,.56,up?yellow:aqua)
+g.translate(0,u*1.55+p*4);g.scale(1+.04*p,1-.09*p)
+for(let j of [-1,1]){
+if(i===0||i===5)at(j*20,-5+p*6,1,()=>{box(-6,-16,12,32,4,'#4b4975',2.8);box(-7,-18,14,10,3,up?yellow:c,2.5);box(-4,-16,8,4,2,ink);line('#bccef2',2,-3,-5,-3,9);if(up)box(-4,1,8,4,1,aqua)},j*.11)
+}
+if(i===5){line(ink,5,0,-16,2,-32,10,-34);glint(11,-34,1.3+.35*sin(now*14),yellow)}
+g.beginPath();g.moveTo(-19,-6);g.lineTo(-18,-26);g.quadraticCurveTo(-17,-31,-7,-19);g.quadraticCurveTo(0,-21,7,-19);g.quadraticCurveTo(18,-31,18,-26);g.lineTo(19,-6);g.quadraticCurveTo(23,9,0,9);g.quadraticCurveTo(-23,9,-19,-6);fill(fur,2.8)
+for(let j of [-1,1]){poly('#ff818d',0,j*15,-23,j*10,-17,j*15,-16);for(let a of [0,4])line(ink,1.6,j*14,a-3,j*21,a-4)}
+oval(0,1,12,'#fff2d9',6)
+for(let j of [-1,1]){
+let blink=(now+.01*x+i)%3.7<.13
+if(i===1||i===6){line(ink,2.6,j*4,-4,j*7,-7,j*10,-4)}else{
+oval(j*7,-5,3.2,i===7?yellow:ink,blink?.6:4.6)
+if(!blink)oval(j*7-1,-7,1.05,white)}
+oval(j*12,-.5,2.6,'#ff8b85',1.5)
+if(i===0||i===5)line(ink,2.2,j*4,-9,j*10,-12)
+}
+line(ink,1.6,-4,1,-2,2,0,0,2,2,4,1);poly(ink,0,-2,-2,2,-2,0,.5)
+if(i===2){box(-21,-19,42,10,4,'#43bc89',2.6);box(-5,-20,10,11,2,'#c5ff90',2);poly(c,3,-25,6,0,3,25,6,22,19,0,26,-22,19);line('#ecff92',3,-17,11,0,16,17,11);if(up)for(let j of [-1,1])poly(yellow,2,15*j,5,19*j,-4,22*j,6)}
+if(i===4){box(-17,-11,34,11,5,ink);line('#ff9afe',3,-12,-7,-4,-5,4,-5,12,-7)}
+if(i===1){box(-19,-19,38,6,3,'#f69732',2);bolt(0,-17,.75)}
+if(i===6){box(-14,-24,28,11,4,white,2);line('#139773',3,-3,-19,3,-19);line('#139773',3,0,-22,0,-16)}
+if(i===0)for(let j=-1;j<=1;j++)line('#d85a32',2.5,j*4,-17,j*4,-14)
+if(i===3)crystal(0,-17,.78)
+if(i!==2){line(ink,6,-13,7,0,10,13,7);line(up?yellow:i===1?'#f16445':c,3,-13,7,0,10,13,7)}
+gear(i,c,u);if(up){poly(yellow,2,-9,-18,-12,-29,-5,-25,0,-32,5,-25,12,-29,9,-18);oval(0,-24,2,red)}
+},hop)}
+const fc=['#ff605e','#ffb431','#8796c4','#83ec8c','#e654b0','#a8eb64','#be88ff','#f27939','#70dcff','#b494ff','#eb9f64','#67f3c3','#64aaff','#ff6596','#d2ef75','#f55339']
+function bug(i,x,y,k,hit=0,attack=false){
+let c=hit>0?white:fc[i],w=sin(now*10+x),boss=i===4,fast=i===1,armor=i===2
+at(x,y+w*(fast?3:1.4)+(attack?3*sin(now*19):0),k,()=>{
+oval(0,20,23,'#14163468',7)
+if(i===6){line(ink,11,0,-4,17,-16,16,-33,2,-38,-5,-30);line(c,6,0,-4,17,-16,16,-33,2,-38,-5,-30);poly(red,2,-10,-33,0,-32,-3,-19)}
+for(let j of [-1,1]){
+for(let n=-1;n<2;n++){
+let a=sin(now*12+j*2+n*2),v=n*11
+line(ink,4,j*7,v,j*(19+3*a),v-3,j*(22+a*4),v+5+3*a);line(c,1.7,j*11,v,j*(18+3*a),v-3)}
+if(fast||boss)at(j*10,-7,1,()=>{poly('#aaffffb5',2,0,5,5,-22,15,-29,20,-20,13,-5);line('#836eba',1.5,2,2,14,-21)},j*(.45+.4*sin(now*28)))
+if(armor||boss){box(j*18-7,-13,14,28,4,'#383459',2);for(let n=0;n<4;n++)line('#9296c4',2,j*18-4,n*6-8,j*18+4,n*6-8)}
+if(i===7)line(c,5,j*12,4,j*28,-13,j*19,-29)
+}
+poly(c,3,0,-25,14,-13,16,6,0,18,-16,6,-14,-13)
+if(fast){for(let j=0;j<2;j++)line(ink,4,-7-j*3,-16+j*7,7+j*3,-16+j*7)}
+else{line(ink,2,0,-22,0,0);for(let j of [-1,1])line('#ffffff77',2,j*9,-12,j*11,-6)}
+if(i===3)for(let j of [-1,0,1])oval(j*11,-13+Math.abs(j)*4,7,'#c5ff6e',9,2.6)
+if(armor||boss){poly(c,3,-21,-9,-13,-21,13,-21,21,-9,15,6,-15,6);poly('#ffffff90',0,-17,-10,-11,-18,12,-18,14,-14,-7,-14);crystal(0,-10,.8,boss?yellow:red)}
+for(let j of [-1,1])at(12*j,11,1,()=>poly(armor?white:c,2.5,-6*j,1,4*j,-5,10*j,6,1*j,16,3*j,7),j*(attack?.42*sin(now*22):.09*w))
+box(-15,-2,30,19,7,ink,2)
+for(let j of [-1,1])line(boss?yellow:'#ff7356',4,4*j,8,10*j,5)
+if(armor)poly(white,2,-4,14,0,31,5,14)
+shell(i,c,w);if(boss){poly(yellow,2,-14,-18,-19,-35,-8,-27,0,-39,8,-27,19,-35,14,-18);for(let j of [-1,1])poly('#ed77bd',2,12*j,-8,25*j,-27,24*j,-6)}
+},w*(fast?.14:.055))}
+
+const palettes=[['#241954','#9253b8','#ff987f','#ffc776','#fa6376'],['#131857','#228da0','#94ffd9','#eaffac','#34cdad'],['#201855','#805adc','#fd90dc','#ffdbfb','#b45aff'],['#341432','#de455f','#ffd658','#fff698','#fb6c45'],['#141951','#3b7be5','#7ffaff','#cafffc','#4696e2'],['#280d44','#973e86','#ff688a','#ffd469','#db2665']]
+function space(){
+let [a,b,c,d,f]=palettes[zone]
+box(0,0,400,H,0,grad(0,mode==="intro"?H/2+20:T+180,a,b,c,a));box(0,B,400,220,0,'#171535')
+for(let j=0;j<75;j++){let x=(j*131.3+now*(2+j%3))%420-10,y=(j*j*3.39)%max(T+140,220);if(j%7)oval(x,y,.45+j%3*.32,'#fff8ebaa');else glint(x,y,.6+.28*sin(j+now*2),white)}
+at(315,(mode==="intro"?H/2-180:T*.60)+sin(now*.5)*3,mode==="intro"?1.2:T/185,()=>{
+oval(0,0,66,null,11,7,'#ffd5ad');oval(0,0,46,grad(-46,93,d,f,b),46,2.5,'#ffe5b2')
+g.save();g.clip();for(let j=0;j<6;j++)box(j%2?-56:-20,j*15-45,80,5+j%3,4,'#ffe9bc48');g.restore()
+g.beginPath();g.ellipse(0,0,66,11,0,0,pi);fill(null,7,'#ffe7a9');oval(65,14,7,d)
+},-.33)
+for(let i=0;i<2;i++){let color=i?'#382e68':'#5d407c';for(let j=0;j<18;j++){let h=10+(j*37+i*6)%38,x=j*25-16,y=(mode==='intro'?H/2-94:T)-h+i*21;box(x,y,25,mode==='intro'?H:90,3,color);box(x+5,y-5,12,9,2,color);for(let n=0;n<3;n++)box(x+5+n*5,y+6,3,6,1,'#ffd595')}}
+}
+function bar(x,y,w,k,c){box(x-w/2,y,w,6,3,ink,1.2);if(k>0)box(x-w/2+1,y+1,(w-2)*k,4,2,c)}
+function panel(x,y,w,h,c,r=12){box(x,y+4,w,h,r,ink,3);box(x,y,w,h,r,c,3);line('#ffffff52',2,x+r,y+3,x+w-r,y+3)}
+function button(x,y,w,h,t,c=yellow,z=17){panel(x,y,w,h,c);txt(t,x+w/2,y+h/2+1,z,c===yellow||c===aqua?ink:white,0,w-12)}
+function left(t,x,y,z,c=white,m=300){g.textAlign='left';txt(t,x,y,z,c,0,m);g.textAlign='center'}
+function logo(y){at(200,y,1,()=>{txt('STARPATCH',0,4,47,'#ff6857',9);txt('STARPATCH',0,0,47,white,6);txt('MEOWSHIFT',0,35,23,yellow,5)},-.045)}
+function core(x,y,k){
+at(x,y,k,()=>{
+oval(0,0,31,'#61ffbf48',34);oval(0,0,25,'#185563',29,3);oval(0,0,21,'#52dfcc',25,2)
+line('#135447',4,0,16,0,-4)
+for(let j of [-1,1])at(j*7,-6,1,()=>{oval(0,0,7,'#b1ff65',12,2);line('#339966',1.5,0,9,0,0)},j*.8)
+box(-23,16,46,14,5,'#515080',3);line(yellow,3,-10,22,10,22);glint(14,-14,.9,white)
+})}
+function gear(i,c,u){
+for(let j of [-1,1])at(22*j,0,1,()=>{
+if(i===8){poly('#d0f5ff',2,-6,6,0,-34,6,6);line(ink,3,-7,3,7,3)}
+if(i===9){line(ink,4,0,11,0,-21);oval(0,-19,10,'#fff8bb',10,2);glint(0,-19,1,yellow)}
+if(i===10){oval(0,-10,10,'#92edff99',18,3);for(let a of [-5,2,9])line(white,1,-7,a-13,7,a-6)}
+if(i===11){box(-8,-13,16,26,4,'#353760',3);oval(0,-13,9,c,5,2);oval(0,-13,5,ink,3)}
+if(i===12){line(ink,12,0,8,0,-18);line(j<0?red:'#69cbff',8,0,8,0,-18);box(-5,-23,10,8,1,white,2)}
+if(i===13)poly(c,3,-8,14,0,-25,9,14,1,20)
+if(i===14){oval(2,-3,8,white,16,2);oval(2,-4,5,c,11)}
+if(i===15)poly('#b5faff',2,-6,16,-8,-18,2,-25,9,-17,8,9)
+},j*(.22+.06*u))
+if(i===9)oval(0,-29,15,null,4,3,yellow)
+if(i===14)line(ink,5,-21,-15,0,-29,21,-15)
+}
+function shell(i,c,w){
+for(let j of [-1,1]){
+if(i===8)at(j*16,-7,1,()=>{oval(0,-10,9,'#c7ffffcc',22,2);line(ink,1,0,6,0,-28)},j*(.9+w*.32))
+if(i===9)poly('#c8afff99',2,j*9,-11,j*26,-29,j*20,19,j*12,9)
+if(i===12)poly('#8ceeffbb',2,j*23,-12,j*31,9,j*15,25,0,21,0,14,j*18,3)
+if(i===13)oval(j*18,-14,10,'#ff9982',13,3)
+if(i===14)line(c,6,j*12,-10,j*25,-22,j*20,-32)
+if(i===15)poly(yellow,2,j*10,-10,j*29,-30,j*28,0,j*18,10)
+}
+if(i===10)poly('#eee4cc',2,-12,14,0,37,12,14)
+if(i===11){line(ink,10,-10,-14,10,-14);line(ink,10,0,-24,0,-4);line(white,6,-10,-14,10,-14);line(white,6,0,-24,0,-4)}
+if(i===13)crystal(0,-23,1.1,red)
+if(i===14)bolt(0,-13,1)
+if(i===15)poly(yellow,2,-12,-14,-14,-35,0,-25,14,-35,12,-14)
+}
+const crew=[
+['Blitz',60,11,1,3,'Rapid shots straight up one lane.','Build a back line against Mites and Wasps.'],
+['Volt',50,9,8,0,'Generates 25 energy every 8 seconds.','Place early in the bottom row.'],
+['Tank',45,56,2,0,'Heavy armor holds a tile. Spikes hit on contact.','Stop rushes in front of your shooters.'],
+['Chill',75,10,1.5,3,'Cuts speed by 55% for 3 seconds.','Slow Wasps and bosses in long lanes.'],
+['Nova',95,10,1.4,4,'Tracks the closest threat in three lanes.','Place in a center lane to cover gaps.'],
+['Boom',35,1,0,30,'Detonates once near a surface bug.','Blast a tight group or a Brood pod.'],
+['Patch',65,12,2,5,'Repairs the weakest nearby ally every 2s.','Keep Tanks alive against ranged fire.'],
+['Arc',90,10,1.6,4,'Lightning chains to two nearby bugs.','Zap Larvae as they split.'],
+['Pike',95,12,1.7,6,'Pierces every visible bug in a column.','Ignores shell armor on Bulwarks.'],
+['Lux',65,10,1,2,'Reveals cloaks across three lanes and fires.','Unmask Wisps before they reach the line.'],
+['Mesh',70,12,1.3,3,'Grounds flyers and cancels jumps in three lanes.','Stops Gliders and Hoppers for 5 seconds.'],
+['Lob',100,10,2.6,9,'Bombards the farthest target with splash.','Arcs over Prism shields.'],
+['Flux',75,10,2.2,3,'Strips armor and shields in three lanes.','Pair with Blitz against armored groups.'],
+['Snare',40,3,0,24,'Single trap pins a bug and forces it up.','Catch Drills near the top of the board.'],
+['Echo',85,11,1.35,3,'Fires once into each of three lanes.','Cover parallel attacks from the middle.'],
+['Halo',80,15,5,7,'Gives nearby allies a renewable barrier.','Absorb Scorpion bolts and Ember bursts.']]
+const swarm=[
+['Mite',9,.23,'Marches straight to the reactor.','Blitz clears a single file.'],
+['Wasp',7,.46,'Sprints past unfinished defenses.','Chill buys time to deploy.'],
+['Bulwark',18,.18,'Shell cuts incoming damage by 65%.','Pike pierces it. Flux removes it.'],
+['Brood',15,.21,'Splits into two Larvae on defeat.','Keep Arc or Boom in reserve.'],
+['Queen',105,.125,'Calls reinforcements every 7 seconds.','Slow her with Chill and pierce the line.'],
+['Larva',4,.32,'Small and fast. Arrives in pairs.','Chain lightning clears clusters.'],
+['Scorpion',15,.17,'Fires from two tiles away.','Protect a Tank with Patch or Halo.'],
+['Hopper',13,.28,'Vaults the first defender it encounters.','Mesh grounds it before it leaps.'],
+['Glider',14,.32,'Flies over walls and halves shot damage.','Mesh brings it down for full damage.'],
+['Wisp',12,.28,'Cloaks until halfway down the lane.','Lux reveals it in three lanes.'],
+['Drill',16,.23,'Tunnels under the first three rows.','Snare forces it to the surface.'],
+['Nurse',14,.19,'Heals nearby allies every 3 seconds.','Lob targets the rear guard.'],
+['Prism',18,.19,'Front shield absorbs 20 damage.','Lob bypasses it. Flux disarms it.'],
+['Ember',17,.25,'Explodes on defeat near defenders.','Halo protects nearby allies.'],
+['Beacon',15,.21,'Speeds up nearby bugs by 55%.','Use Chill or blast the group with Lob.'],
+['Regent',132,.13,'Raises shields and summons pairs every 7s.','Combine Flux or Lob with sustained fire.']]
+const names=crew.map(a=>a[0]),cost=crew.map(a=>a[1]),colors=['#ffa046','#ffd13b','#7bdd75','#64ddff','#ba90ff','#ff6f7b','#73f5ca','#ff8bc7','#9cd7ff','#ffe1a3','#81eed5','#ff905b','#dd9eff','#ffc278','#ff9ec6','#8de9ff']
+const chapters=['Seedport','Glass Nebula','The Crown Rift']
+// Each string is one timed formation. Letters stand for species 10 to 15.
+const missions=[
+['First light','Protect the last seed ship as it leaves port.','000 0000 00000',-1,'012'],
+['Rush hour','Wasps race down the outer lanes. Slow them.','0100 10101 1101110',3,'0123','edge'],
+['Shell convoy','Punch through the hulls of the ore convoy.','0020 20210 2221021',8,'01823','file'],
+['Hatchery','Clear the pods before their young scatter.','03001 303001 3313021',7,'01782','pair'],
+['The dock queen','Break the blockade. Watch for royal escorts.','12030 231031 4001312',5,'01875','file'],
+['Lost signal','Guide the ship through a cloaked patrol.','09009 919009 99291991',9,'01983','edge'],
+['Sky bridge','Ground the Swarm above the broken bridge.','80710 778008 8701878',10,'01a37','pair'],
+['Deep ore','Drills tunnel toward the seed vault. Set traps.','0a0a1 aa0201 a2a1aa0',13,'01d83','file'],
+['Glass wall','Lob shells over the crystal barricade.','cc000 c2c110 c0c2cc1',11,'01b83','file'],
+['Twin eclipse','Remove the shields of the first Regent.','2c9c90 929c2c1 fcc09209',12,'01c98','pair'],
+['Acid rain','Repair the line under long-range fire.','606260 2660216 66620261 26266116',6,'01268','file'],
+['Afterburn','Shield the crew from exploding Embers.','0d6d01 d2d6d10 dd66d2d1 666d1d1d',15,'01f82','edge'],
+['Pulse storm','Break the healing formation on three fronts.','0e0b00 1eb1e10 e0be1b01 1e11be1b',14,'01eb3','pair'],
+['Night watch','Hold the relay through air and tunnel raids.','9a7908 889aa79 9a8798aa 87a99087',4,'019a4','edge'],
+['Last sunrise','Defeat both royals and bring the seeds home.','0620c2d 6dc2eb2 402b6dd0 fcc2ebd60',-1,'018bc','file']]
+const num=c=>parseInt(c,16), list=s=>[...s].map(num)
+let priorSettings={},recruits=[],revealTime=0
+let cleared=0,best=0,taught=false,seen=new Set(),legacy=0,ready=false,dirty=false
+// Progress is optional. The game also runs in standalone previews.
+const saveId='starpatch-read-'+Date.now()
+function requestProgress(){
+  if(parent===window)return
+  try {
+    parent.postMessage({origin:'sekai_gaming_iframe_api',type:'get_app_states',taskId:saveId,data:{}},'*')
+  } catch { ready=false }
+}
+function save(persist=false){
+  dirty=true
+  if(!persist||!ready||parent===window)return
+  const states={...priorSettings,starCalls:medals,meowBest:max(legacy,cleared),starStory:cleared,starArcade:best,starSeen:[...seen],starHelp:taught,starMute:muted}
+  try {
+    parent.postMessage({origin:'sekai_gaming_iframe_api',type:'save_app_states',taskId:'starpatch-write-'+Date.now()+'-'+seq++,data:{pageSettings:states}},'*')
+    dirty=false
+  } catch { ready=false }
+}
+addEventListener('message',e=>{if(e.source!==parent||e.data?.taskId!==saveId||ready)return
+try{let d=e.data.data;if(typeof d==='string')d=JSON.parse(d);if(!d||d.error)return;let a=d.pageSettings||d.states||d.state||d
+if(typeof a==='string')a=JSON.parse(a)
+if(a?.pageSettings)a=typeof a.pageSettings==='string'?JSON.parse(a.pageSettings):a.pageSettings
+if(!a||typeof a!=='object'||Array.isArray(a))return
+const count=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:typeof x==='string'&&/^\d{1,12}$/.test(x)?Number(x):0
+priorSettings=a
+legacy=count(a.meowBest);medals|=count(a.starCalls)&7
+const completed=count(a.starStory)
+if(completed<=missions.length)cleared=max(cleared,completed)
+best=max(best,count(a.starArcade))
+taught||=a.starHelp===true
+let ids=a.starSeen
+if(typeof ids==='string')try{ids=JSON.parse(ids)}catch{}
+if(Array.isArray(ids))for(let i of ids)if(Number.isInteger(i)&&swarm[i])seen.add(i)
+if(!started)muted=a.starMute===true
+ready=true
+if(mode==='recruit'&&completed<=missions.length){
+  recruits=recruits.filter(i=>earnAt[i]>completed)
+  if(!recruits.length)mode='won'
+}
+}catch{}})
+let mode='intro',zone=0,level=1,arcade=false,deck=[],lanes=4,units=[],bugs=[],plan=[],fx=[],wave,energy,score,life,clock,sel,focus,speed,charge,cool,delay,tip='',until=0,chapter=0,side=0,entry=0,back,lesson=0,returnTo,lockedUntil=0
+// The recruit introduced in a mission is earned by clearing the preceding one.
+const calls=[
+ ['Safe passage','Keep bugs away from the pod in lane 2.','00010 101010 0110010',-1,'0123','file'],
+ ['Twin beacons','Keep a cat on each gold tile for 10s. You have 40s.','01002 201010 0202110',-1,'01823','edge'],
+ ['Meteor shower','Move two marked cats before impact. Three chances.','010020 203110 0123012',-1,'01827','pair']
+]
+let rescue=0,medals=0,elapsed=0,pads=[],mark=null,escaped=0,strikes=0,reason='',archive=[],lineup=[],inspect=0,roster=[]
+const mission=()=>rescue?calls[rescue-1]:missions[level-1]
+const counter=[
+ ['Blitz','Cover each lane with a shooter.',0],
+ ['Chill','Slow the rush before it reaches the hull.',3],
+ ['Pike','Pierce the shell and the bugs behind it.',8],
+ ['Arc','Chain lightning through the hatchlings.',7],
+ ['Blitz','Upgrade two shooters in her lane.',0],
+ ['Arc','Chain shots through the group.',7],
+ ['Tank','Shield the front row from ranged fire.',2],
+ ['Mesh','Cancel its leap before the first wall.',10],
+ ['Mesh','Ground it so your walls can stop it.',10],
+ ['Lux','Reveal cloaks across three lanes.',9],
+ ['Snare','Set a trap in the first three rows.',13],
+ ['Pike','Pierce the group to hit the healer.',8],
+ ['Lob','Fire over the front shield.',11],
+ ['Halo','Protect allies from the blast.',15],
+ ['Chill','Slow down the boosted rush.',3],
+ ['Lob','Bypass shields as they recharge.',11]
+]
+function advice(i){
+ let [n,t,c]=counter[i]
+ if(!unlocked(c)){
+   if(i===12||i===15)return ['Flux','Strip the shield before firing.',12]
+   if(i===14)return ['Lob','Blast the group around the Beacon.',11]
+   return ['Tank','Block the rush in front of your shooters.',2]
+ }
+ return [n,t,c]
+}
+function forecast(round){
+ if(!arcade)return list(mission()[2].split(' ')[round-1]||'')
+ if(!archive[round])archive[round]=arcadeWave(round)
+ return archive[round]
+}
+function manifest(seq){
+ let ids=new Set(seq)
+ if(ids.has(3))ids.add(5)
+ if(ids.has(4)||ids.has(15))ids.add(0)
+ if(ids.has(15))ids.add(1)
+ return [...ids]
+}
+function scout(){
+ inspect=0;mode='scout';until=0
+}
+function route(){
+ if(arcade)home()
+ else if(rescue)mode='dispatch'
+ else map()
+}
+function briefing(){
+ let y=H/2-295,m=mission(),i=lineup[inspect],a=swarm[i],[n,t,c]=advice(i)
+ note(arcade?'ARCADE   •   WAVES 1 TO 5':rescue?'EMERGENCY   •   '+rescue:'STORY   •   MISSION '+level,y+13,aqua,15)
+ title(arcade?'Swarm forecast':m[0],y+48)
+ note(arcade?'More threats join after wave 5. Watch the next wave.':m[1],y+82,white,16,368)
+ let rows=Math.ceil(lineup.length/4),height=216/rows
+ lineup.forEach((v,j)=>{
+   let size=min(91,352/min(4,lineup.length)),cols=min(4,lineup.length-4*Math.floor(j/4))
+   let x=200+(j%4-(cols-1)/2)*size,b=y+100+height*(Math.floor(j/4)+.5)
+   let h=min(110,height-5)
+   box(x-size/2+3,b-h/2,size-6,h,13,j===inspect?'#4a4d83':night,2,j===inspect?yellow:ink)
+   bug(v,x,b-8,min(1.17,(h-22)/65))
+   txt(swarm[v][0],x,b+h/2-12,14,j===inspect?yellow:white,0,size-10)
+   let tip=advice(v)
+   hit(x-size/2+2,b-h/2,size-4,h,swarm[v][0]+'. '+swarm[v][3]+' '+tip[0]+'. '+tip[1],()=>{inspect=j;sound(2,.14,1.12)})
+ })
+ note('Tap a bug for its counter',y+331,lilac,15)
+ panel(17,y+355,366,145,night,18)
+ txt(a[0],200,y+378,21,yellow)
+ lines(a[3],200,y+404,335,15,white)
+ cat(c,61,y+463,.85)
+ txt(n,229,y+448,17,aqua)
+ lines(t,229,y+470,259,14,white)
+ btn(17,y+526,109,'Back',route)
+ btn(137,y+526,246,'Choose crew',()=>{mode='prep';until=0},yellow)
+}
+function dispatch(){
+ let y=H/2-290
+ note('STORY   •   OPTIONAL',y+18,aqua,15)
+ title('Emergency Missions',y+59)
+ note('Answer any open call. Earn a rescue star.',y+99,lilac,16)
+ calls.forEach(([name,task],j)=>{
+   let b=y+136+j*124,open=cleared>j,won=medals&(1<<j)
+   panel(18,b,364,109,open?'#42386f':night,17)
+   oval(68,b+54,34,'#211d46')
+   if(j===0)pod(68,b+53,1)
+   if(j===1){crystal(56,b+49,1.2,yellow);crystal(79,b+57,1.2,aqua)}
+   if(j===2){line('#ff9b53',9,84,b+34,58,b+65);oval(58,b+65,13,red,13,2);glint(58,b+65,1,yellow)}
+   txt(name,234,b+24,21,white)
+   lines(task,234,b+52,244,14,lilac)
+   txt(!open?'Clear Story mission '+(j+1):won?'Star earned  ·  Replay':'View forecast',234,b+91,15,won?yellow:aqua)
+   if(open)hit(18,b,364,109,name+'. '+task,()=>prepare(j+1,j+1))
+ })
+ btn(59,y+522,282,'Story map',map)
+}
+function pod(x,y,k){
+ at(x,y,k,()=>{oval(0,0,26,'#7df6ff77',31,3,aqua);cat(1,0,-1,.62);box(-21,15,42,13,5,ink,2);line(aqua,4,-10,21,10,21)})
+}
+function setupCall(){
+ elapsed=escaped=strikes=0;mark=null;reason=''
+ pads=[{l:0,r:3,t:0},{l:3,r:3,t:0}]
+}
+function failCall(t){reason=t;finish(false)}
+function goals(dt){
+ elapsed+=dt
+ if(rescue===1&&bugs.some(e=>e.hp>0&&e.l===1&&e.r>=depth-1.1))return failCall('A bug reached the rescue pod.')
+ if(rescue===2){
+   for(let p of pads)if(p.t<10&&cell(p.l,p.r)){
+     p.t=min(10,p.t+dt)
+     if(p.t===10){sound(3,.25);effect(p,aqua,'Online!')}
+   }
+   if(elapsed>=40&&pads.some(p=>p.t<10))return failCall('Both relays must be online in 40 seconds.')
+ }
+ if(rescue===3&&escaped<2&&strikes<3){
+   if(!mark&&elapsed>=9+strikes*13){
+     let choices=units.filter(u=>u.hp>0&&![5,13].includes(u.i))
+     let u=choices[Math.floor(random()*choices.length)]
+     if(u){mark={u,l:u.l,r:u.r,end:elapsed+7};sound(2,.26,.7)}
+   }
+   if(mark&&elapsed>=mark.end){
+     let u=cell(mark.l,mark.r)
+     if(u){u.hp=0;sound(4,.23);effect(mark,red,'Impact')}
+     else if(units.includes(mark.u)&&mark.u.hp>0){escaped++;effect(mark.u,aqua,'Safe!');sound(3,.23)}
+     strikes++;mark=null
+     if(strikes===3&&escaped<2)return failCall('Move two marked cats before impact.')
+   }
+ }
+}
+function moved(){return mark&&(mark.u.r!==mark.r||mark.u.l!==mark.l)}
+function goalText(){
+ if(rescue===1)return 'Protect the pod in lane 2'
+ if(rescue===2)return pads.every(p=>p.t===10)?'Both relays online!':'Power both relays   •   '+pads.map(p=>Math.floor(p.t)+'s').join('  +  ')+'   •   '+max(0,Math.ceil(40-elapsed))+'s left'
+ if(rescue===3)return mark?(moved()?'Stay clear   •   ':'Move the marked cat   •   ')+Math.ceil(mark.end-elapsed)+'s to impact':escaped>=2?'Crew evacuated!':'Evacuated '+escaped+' of 2   •   '+(3-strikes)+' strikes left'
+}
+function markers(){
+ if(rescue===1)pod(X(1),Y(depth-1),min(1,D/68))
+ if(rescue===2)for(let p of pads){
+   let x=X(p.l),y=Y(p.r),c=p.t===10?aqua:yellow
+   box(x-W()/2+4,y-D/2+4,W()-8,D-9,7,null,3,c)
+   if(!cell(p.l,p.r))crystal(x,y-5,.97,c)
+   txt(p.t===10?'Online':Math.floor(p.t)+' of 10s',x,y+D/2-13,13,c,4)
+ }
+ if(mark){
+   let x=X(mark.l),y=Y(mark.r)
+   box(x-W()/2+3,y-D/2+3,W()-6,D-6,8,'#ff504a33',4+sin(now*6),red)
+   txt((moved()?'Impact  ':'MOVE  ')+Math.ceil(mark.end-elapsed),x,y+D*.29,15,yellow,5)
+ }
+}
+function nextIntel(){
+ let next=manifest(forecast(wave+1)),groups=Math.ceil(next.length/4)
+ let j=Math.floor(clock/2.8)%groups
+ return 'Wave '+(wave+1)+'   •   '+next.slice(4*j,4*j+4).map(i=>swarm[i][0]).join('   ')
+}
+
+const earnAt=crew.map((_,i)=>i<3?0:missions.findIndex(m=>m[3]===i))
+const unlocked=i=>Number.isInteger(i)&&earnAt[i]>=0&&earnAt[i]<=cleared
+const requirement=i=>'Clear Story mission '+earnAt[i]
+const profileKnown=(i,enemy)=>enemy?seen.has(i):unlocked(i)
+const validShooter=i=>unlocked(i)&&crew[i][4]>0&&![5,6,13,15].includes(i)
+// Freeze the available roster once per run before crew selection.
+function pool(round){
+ const has=(...ids)=>ids.some(i=>roster.includes(i))
+ const types=[0,1]
+ if(round>=2&&has(8,12))types.push(2)
+ if(round>=3&&has(5,7,8,11))types.push(3)
+ if(round>=3&&has(10))types.push(7,8)
+ if(round>=4&&has(9))types.push(9)
+ if(round>=4&&has(13))types.push(10)
+ if(round>=6&&has(6,15))types.push(6)
+ if(round>=6&&has(11,12))types.push(12)
+ if(round>=6&&has(11,8))types.push(11)
+ if(round>=6&&has(15))types.push(13)
+ if(round>=6&&has(3,11,14))types.push(14)
+ return types
+}
+function arcadeWave(wave){
+ let choices=pool(wave),seq=[]
+ for(let j=0;j<min(32,5+wave);j++){
+   let type=choices[Math.floor(random()*choices.length)]
+   if(type===1&&wave<3&&j%3!==2)type=0
+   seq.push(type)
+ }
+ if(wave<=5){
+ let additions=wave===1?[0,1]:choices.filter(i=>!pool(wave-1).includes(i))
+ additions.forEach((v,j)=>seq[seq.length-1-j]=v)
+}
+if(wave%5===0)seq.unshift(wave%10===0&&choices.includes(12)?15:4)
+ return seq
+}
+const W=()=>368/lanes,X=l=>16+(l+.5)*W(),Y=r=>T+(r+.5)*D,cell=(l,r)=>units.find(u=>u.l===l&&u.r===r&&u.hp>0)
+function msg(t){tip=t;until=now+2.5}
+function prepare(n,call=0){
+ if(call&&(call>cleared||!calls[call-1]))return
+ if(!Number.isInteger(n)||n<0||n>min(missions.length,cleared+1))return
+ rescue=call;arcade=n===0;level=n||1;zone=rescue?3:arcade?4:[0,1,5][Math.floor((level-1)/5)]
+ roster=crew.map((_,i)=>i).filter(unlocked);archive=[]
+ const rounds=arcade?5:mission()[2].split(' ').length
+ lineup=manifest(Array.from({length:rounds},(_,i)=>forecast(i+1)).flat())
+ deck=(arcade?list('018a9c732'):list(mission()[4])).filter(unlocked).slice(0,5)
+ scout()
+}
+function begin(){
+ deck=[...new Set(deck.filter(unlocked))].slice(0,5)
+ if(!deck.some(validShooter))return msg('Choose a shooter like Blitz')
+ if(!arcade&&level>cleared+1)return
+ recruits=[];setupCall()
+lanes=4;units=[];bugs=[];fx=[];wave=score=charge=clock=delay=until=0;life=max(1,hp0);energy=base+(rescue?110:arcade?90:level===15?220:level===10?155:level>5?75:level>1?40:0);sel=-1;focus=null;speed=1;cool=crew.map(()=>0);mode='play';nextWave()
+if(!taught)teach()
+}
+function teach(){returnTo=mode;lesson=0;mode='lesson'}
+function done(){taught=true;mode=returnTo}
+function nextWave(){
+wave++;clock=0;delay=0;plan=[]
+let seq=forecast(wave);if(arcade)forecast(wave+1)
+let style=arcade?['file','','edge','pair'][wave%4]:mission()[5],gap=arcade?max(.62,3.25-wave*.21):max(1.35,3.9-level*.13-wave*.28),lane=Math.floor(random()*lanes),t=wave===1?7:3
+seq.forEach((i,j)=>{
+if(j){if(style==='edge'&&j%3===1)lane=random()<.5?0:lanes-1
+else if(style!=='file'||j%3===0)lane=Math.floor(random()*lanes)
+if(style==='pair'&&j%2===1){lane=lane<lanes-1?lane+1:lane-1;t+=.42}else t+=gap}
+plan.push({i,l:rescue===1&&j%2===0?1:lane,t})})
+}
+function spawn(i,l,r=-.3){let a=swarm[i],hp=a[1]*(arcade?1+.105*(wave-1):1+.046*min(10,level-1))
+bugs.push({i,l,r,hp,max:hp,shield:i===12||i===15?20:0,armor:i===2,slow:0,pin:0,ground:0,jump:i===7,hit:0,atk:0,call:i===11?3:7})
+if(!seen.has(i)){seen.add(i);dirty=true}}
+function near(a,b,n=1.45){return Math.hypot(a.l-b.l,a.r-b.r)<=n}
+function effect(u,c,str='',target=null){fx.push({l:u.l,r:u.r,c,str,target,style:u.i,time:target?.22:.65})}
+function hurt(e,d,i){
+if(e.hp<=0)return
+if(i!==11&&i!==5&&i!==13&&i!==-1&&e.shield){let n=min(d,e.shield);e.shield-=n;d-=n}
+if(e.armor&&![8,13,-1].includes(i))d*=.35
+if(e.i===8&&!e.ground&&i!==10)d*=.5
+e.hit=.11;e.hp-=d
+if(e.hp>0)return
+score+=e.i===4||e.i===15?500:100;charge=min(100,charge+7);energy+=6;effect(e,yellow,'+6');sound(2,.15,1.15)
+if(e.i===3)for(let k of [0,-.4])spawn(5,e.l,e.r+k)
+if(e.i===13)for(let u of units)if(near(e,u))damage(u,9)
+if(arcade){if(score>best){best=score;dirty=true}
+if(lanes<6&&score>=(lanes===4?1200:3000)){lanes++;energy+=130;msg('Lane '+lanes+' open!   +130 energy');sound(3,.35);dirty=true}}
+}
+function damage(u,d){let n=min(d,u.guard);u.guard-=n;u.hp-=d-n;effect(u,red)}
+function hidden(e){return e.i===10&&e.r<3&&!e.dug||e.i===9&&e.r<2.5&&!units.some(u=>u.hp>0&&u.i===9&&Math.abs(u.l-e.l)<=1)}
+function act(u){
+let {i,l,r,rank}=u,a=crew[i],d=a[4]*(rank===2?1.8:1)
+if(i===1){let n=rank===2?45:25;energy+=n;effect(u,yellow,'+'+n);sound(2,.09,1.45)}
+else if(i===6||i===15){
+let allies=units.filter(v=>v.hp>0&&near(u,v)&& (i===6?v.hp<v.max:v.guard<d)).sort((p,q)=>p.hp/p.max-q.hp/q.max)
+if(!allies.length)return
+for(let v of i===6?allies.slice(0,1):allies){if(i===6)v.hp=min(v.max,v.hp+d);else v.guard=d;effect(u,aqua,'',v);effect(v,aqua,i===6?'+ HP':'Shield')}
+}else if(i===5||i===13){
+let e=bugs.find(e=>e.hp>0&&near(u,e,.69)&&(i===13||!hidden(e)&&!(e.i===8&&!e.ground)))
+if(!e)return
+u.hp=0;sound(4,.25)
+if(i===13){e.dug=true;e.pin=4;hurt(e,d,i)}
+else for(let b of bugs.slice())if(near(u,b,1.65))hurt(b,d,i)
+effect(u,colors[i],'Burst!')
+}else{
+let q=bugs.filter(b=>b.hp>0&&!hidden(b)&&b.r<=r+.35&&Math.abs(l-b.l)<=([4,10,12,14].includes(i)?1:0)).sort((a,b)=>b.r-a.r)
+if(!q.length)return
+let e=q[0],targets=[e]
+if(i===10)e=q.find(b=>(b.jump||b.i===8)&&!b.ground)||e
+if(i===12)e=q.find(b=>b.shield||b.armor)||e
+if(i===11)e=q[q.length-1]
+targets=[e]
+if(i===3)e.slow=3
+if(i===10){e.ground=5;e.jump=false}
+if(i===12){if(e.shield||e.armor)effect(e,aqua,'Disarmed');e.shield=0;e.armor=false}
+if(i===8)targets=q
+if(i===14)targets=q.filter((b,j)=>q.findIndex(v=>v.l===b.l)===j)
+if(i===7||i===11)targets=[e,...bugs.filter(b=>b!==e&&b.hp>0&&!hidden(b)&&near(b,e,i===7?1.8:1.35)).slice(0,i===7?2:99)]
+for(let b of targets){effect(i===7&&b!==e?e:u,colors[i],'',b);hurt(b,d,i)}
+sound(1,.075,1+i*.02)
+}
+u.cd=a[3];u.p=.15
+}
+function finish(win){
+ mode=win?'won':'lost';lockedUntil=now+.5;recruits=[]
+ if(win&&rescue)medals|=1<<(rescue-1)
+ if(win&&!rescue&&!arcade&&level===cleared+1){
+   const before=cleared
+   cleared=level
+   recruits=crew.map((_,i)=>i).filter(i=>earnAt[i]>before&&unlocked(i))
+   if(recruits.length){mode='recruit';revealTime=now}
+ }
+ dirty=true;sound(win?5:6,.32)
+}
+function acknowledge(){
+ save(true)
+ recruits.shift()
+ if(!recruits.length)mode='won'
+ else revealTime=now
+ lockedUntil=now+.3
+}
+function reveal(){
+ let i=recruits[0],v=crew[i],y=H/2-280,t=min(1,(now-revealTime)*2.4),c=colors[i]
+ box(0,0,400,H,0,'#100e2ed9')
+ panel(20,y,360,556,grad(y,556,'#4d3d84','#271e50','#211b44'),26)
+ box(25,y+5,350,546,22,null,1.6,'#fee69e')
+ note('MISSION '+level+' CLEAR',y+35,aqua,15)
+ title('New Recruit',y+73)
+ let cy=y+170
+ at(200,cy,.85+.15*t,()=>{
+   for(let j=0;j<12;j++)at(0,0,1,()=>poly('#ffdf781e',0,-5,0,-13,-76,13,-76,5,0),j*pi/6+now*.12)
+   oval(0,0,63,'#201b48',63,3,c)
+   oval(0,0,55,'#ffffff12',55,1,'#ffffff60')
+   for(let j of [-1,1])for(let k=0;k<3;k++)glint(j*(88+17*(k%2)),(k-1)*45,1+.4*sin(now*3+j+k),k%2?white:yellow)
+   cat(i,0,3-7*sin(pi*t),1.72+.18*sin(pi*t),0,.08*sin(pi*t))
+ })
+ box(104,y+241,192,44,22,yellow,3)
+ txt(v[0],200,y+264,26,ink)
+ note(v[1]+' energy   •   '+v[2]+' HP',y+309,c,16)
+ lines(v[5],200,y+345,300,17,white)
+ lines(v[6],200,y+401,300,16,lilac)
+ note('Ready for Story and Arcade',y+459,aqua,16)
+ btn(54,y+483,292,'Continue',acknowledge,yellow,50,19)
+}
+function tick(dt){
+if(mode!=='play')return
+if(rescue){goals(dt);if(mode!=='play')return}
+clock+=dt;energy+=dt*(arcade?6:level===1?5:3.7)
+cool=cool.map(v=>max(0,v-dt))
+while(plan.length&&plan[0].t<=clock){let a=plan.shift();spawn(a.i,a.l)}
+for(let u of units){u.p=max(0,u.p-dt);u.cd-=dt;if(u.hp>0&&u.cd<=0)act(u)}
+for(let e of bugs.slice()){
+if(e.hp<=0)continue
+for(let k of ['slow','pin','ground','hit','atk','call'])e[k]=max(0,e[k]-dt)
+if(!e.call){
+if(e.i===11){for(let b of bugs)if(b!==e&&b.hp>0&&near(b,e,1.8)){b.hp=min(b.max,b.hp+5);effect(b,aqua,'+5')}e.call=3}
+if(e.i===4||e.i===15){for(let n=0;n<(e.i===4?1:2);n++)spawn(n?1:0,Math.floor(random()*lanes));if(e.i===15)e.shield=20;e.call=7;effect(e,yellow,'Rally!')}
+}
+let u=units.filter(v=>v.hp>0&&v.l===e.l&&v.r>=e.r-.31&&v.r-e.r<(e.i===6?2.1:.55)).sort((a,b)=>a.r-b.r)[0]
+if(u&&!hidden(e)&&!(e.i===8&&!e.ground)){
+if(e.jump){e.jump=false;e.r=u.r+.45;effect(e,yellow,'Leap!')}
+else if(!e.atk){damage(u,e.i===4||e.i===15?10:e.i===6?3:4);if(e.i===6)effect(e,red,'',u);else if(u.i===2)hurt(e,2*u.rank,2);e.atk=1.1}
+}else if(!e.pin){e.haste=bugs.some(b=>b.hp>0&&b.i===14&&b!==e&&near(e,b,1.8));e.r+=swarm[e.i][2]*dt*max(.1,pace)*(e.slow?.45:1)*(e.haste?1.55:1)*(arcade?min(2,1+wave*.024):1)}
+if(e.r>=depth-.5){e.hp=0;life-=e.i===4||e.i===15?3:1;msg('Reactor hit!');sound(4,.32);if(life<=0){life=0;return finish(false)}}
+}
+units=units.filter(u=>u.hp>0);bugs=bugs.filter(b=>b.hp>0)
+if(focus&&!units.includes(focus))focus=null
+if(!bugs.length&&!plan.length){
+if(!arcade&&wave===mission()[2].split(' ').length){
+ if(rescue===2&&pads.some(p=>p.t<10))return failCall('Power both relays before extraction.')
+ if(rescue===3&&escaped<2)return failCall('Move two marked cats before impact.')
+ return finish(true)
+}
+if(!delay){delay=3;energy+=35;msg('Wave clear   +35 energy')}
+if((delay-=dt)<=0)nextWave()
+}
+}
+function tap(l,r){
+if(mark&&l===mark.l&&r===mark.r&&moved())return msg('Impact zone!')
+if(rescue===1&&l===1&&r===depth-1)return msg('Keep this rescue pod safe')
+let u=cell(l,r)
+if(u){focus=focus===u?null:u;sel=-1;until=0;return}
+if(focus){if(!mark||mark.u!==focus){if(energy<15)return msg('Moving costs 15 energy');energy-=15;}focus.l=l;focus.r=r;focus=null;sound(2,.25);return}
+if(!unlocked(sel)||!deck.includes(sel)){sel=-1;return msg('Choose a crew card first')}
+if(cool[sel]>0||energy<cost[sel])return msg(cool[sel]>0?'Card recharging':'Need more energy')
+let hp=crew[sel][2];units.push({i:sel,l,r,hp,max:hp,cd:sel===1?6:0,rank:1,p:.14,guard:0});energy-=cost[sel];cool[sel]=[2,6,4,3,4,8,5,4,4,4,4,5,4,6,4,5][sel];sel=-1;sound(2,.3);
+}
+const violet='#514480',night='#262049',lilac='#d1c7ff'
+let hits=[],buttons=[],signature=''
+function hit(x,y,w,h,t,fn){hits.push({x,y,w,h,t,fn})}
+function sync(){
+let key=mode+scale+H+hits.map(b=>b.t+b.x+' '+b.y).join()
+if(signature===key)return
+signature=key
+let rect=cv.getBoundingClientRect()
+while(buttons.length>hits.length)buttons.pop().remove()
+hits.forEach(({x,y,w,h,t},i)=>{
+if(!buttons[i]){let b=document.createElement('button');buttons.push(b);document.body.append(b)
+b.onclick=()=>{if(now<lockedUntil||!hits[i])return;if(!started){started=true;if(hits[i].fn!==toggle)music()}
+let old=mode
+// Commit the run on a player action at the results screen.
+if(old==='won'||old==='lost')save(true)
+hits[i].fn();if(mode!==old){sound(2,.13,.88);}draw()}}
+let b=buttons[i];b.setAttribute('aria-label',t)
+Object.assign(b.style,{left:rect.left+x*scale+'px',top:rect.top+y*scale+'px',width:w*scale+'px',height:h*scale+'px'})
+})
+}
+function btn(x,y,w,t,fn,c=violet,h=45,z=17){button(x,y,w,h,t,c,z);hit(x,y,w,h,t,fn)}
+function home(){mode='intro';zone=0;until=0;music()}
+function toggle(){muted=!muted;music();save(true)}
+function book(){back=mode;mode='book';side=entry=0}
+function map(){mode='map';zone=[0,1,5][chapter]}
+function title(t,y){txt(t,200,y,29,white,5,355)}
+function note(t,y,c=white,z=16,m=350){txt(t,200,y,z,c,0,m)}
+function lines(t,x,y,w,z,c){
+g.font='bold '+z+'px Bubble, Arial, sans-serif'
+let a=''
+for(let s of t.split(' ')){if(g.measureText(a+s).width>w){txt(a.trim(),x,y,z,c,0,w);y+=z+5;a=''}a+=s+' '}
+txt(a.trim(),x,y,z,c,0,w)}
+function menu(){
+let y=H/2
+box(0,y-65,400,H,0,grad(y-65,230,'#382e6800','#211c49','#14122e'))
+logo(y-251)
+for(let j of [-1,1]){bug(j<0?8:3,200+j*140,y-135+sin(now+j)*6,1);cat(j<0?1:3,200+j*83,y-78+sin(now*2+j)*3,1.45)}
+oval(200,y-22,130,'#16142c88',17)
+cat(0,200,y-95+sin(now*2)*4,2.42)
+for(let j of [-1,1])glint(200+j*64,y-162,1.2+.3*sin(now*3+j),yellow)
+function option(t,sub,a,c,fn,icon){
+panel(32,a,336,73,c,21);oval(77,a+37,27,'#fff7cf88');icon(77,a+37,.78)
+g.textAlign='left';txt(t,118,a+25,23,ink,0,220);txt(sub,118,a+51,14,ink,0,219);g.textAlign='center'
+line(ink,4,342,a+30,349,a+37,342,a+44);hit(32,a,336,73,t,fn)}
+option('Story Mode',cleared===15?'All 15 missions cleared':'Mission '+(cleared+1)+' of 15  ·  '+chapters[Math.floor(cleared/5)],y+1,yellow,()=>{chapter=min(2,Math.floor(cleared/5));map()},core)
+option('Endless Arcade','Expanding lanes  ·  Best '+best,y+90,aqua,()=>prepare(0),(x,y)=>bug(4,x,y,.75))
+btn(32,y+182,164,'Almanac',book,violet,48)
+btn(205,y+182,163,'Tutorial',teach,violet,48)
+btn(123,y+245,154,muted?'Sound off':'Sound on',toggle,night,42,15)
+}
+function story(){
+let y=H/2-295
+note(legacy>15?'STORY MODE   ·   Legacy sector '+legacy:'STORY MODE    •    CHAPTER '+(chapter+1),y+16,yellow,15)
+title(chapters[chapter],y+60)
+for(let j of [0,1,2])btn(20+j*122,y+94,114,'Chapter '+(j+1),()=>{chapter=j;map()},j===chapter?aqua:violet,43,15)
+for(let j=0;j<5;j++){
+let k=chapter*5+j,m=missions[k],locked=k>cleared,a=y+156+j*73
+panel(20,a,360,60,locked?night:k===cleared?'#455896':violet,14)
+oval(53,a+30,20,locked?ink:yellow);txt(k+1,53,a+31,18,locked?lilac:ink)
+g.textAlign='left';txt(m[0],86,a+21,19,locked?lilac:white,0,215)
+txt(locked?'Clear mission '+k:k<cleared?'Cleared  ·  Replay':missions[k+1]?.[3]>=0?'Earn  ·  '+names[missions[k+1][3]]:j===4?'Final mission':'Begin here',86,a+43,14,locked?lilac:aqua);g.textAlign='center'
+if(j===4)bug(chapter?15:4,338,a+31,.77);else cat(max(0,missions[k+1]?.[3]??0),338,a+31,.72)
+if(!locked)hit(20,a,360,60,'Mission '+(k+1)+' '+m[0],()=>prepare(k+1))}
+btn(20,y+534,129,'Main menu',home);btn(159,y+534,221,'Emergency Missions',()=>mode='dispatch',yellow)
+}
+function portrait(i,x,y,s,b,locked){
+if(!locked)return (b?bug:cat)(i,x,y,s)
+at(x,y,s,()=>{
+for(let j of [-1,1]){
+if(!b)poly(ink,2,j*19,-4,j*17,-27,0,-13)
+else for(let a of [-12,0,12])line(ink,5,j*10,a,j*23,a-6,j*26,a+2)}
+oval(0,1,b?17:21,ink,21);txt('?',0,2,24,lilac)})
+}
+function pick(i){
+if(!unlocked(i))return msg(requirement(i)+' to recruit this cat')
+if(deck.includes(i))deck.splice(deck.indexOf(i),1)
+else if(deck.length<5)deck.push(i)
+else return msg('Remove a selected cat to free a slot')
+sound(2,.2,deck.includes(i)?1.18:.85)}
+function prep(){
+let y=H/2-298,m=mission()
+note(rescue?'EMERGENCY   •   '+rescue:arcade?'ENDLESS ARCADE':'MISSION '+level+'    •    '+chapters[chapter],y+10,yellow,15)
+title(arcade?'Hold the line':m[0],y+45)
+note(arcade?'Lane 5 at 1,200 points   •   Lane 6 at 3,000':m[1],y+78,white,16,376)
+let types=lineup.slice(0,6)
+panel(14,y+101,372,75,night)
+txt('Review',64,y+128,16,aqua)
+txt('forecast',64,y+150,15,white)
+types.forEach((i,j)=>{let step=242/types.length,x=110+(j+.5)*step;bug(i,x,y+131,min(.77,step/65));txt(swarm[i][0],x,y+163,12,white,0,step-2)})
+txt(lineup.length>6?'+'+(lineup.length-6):'›',366,y+137,18,yellow)
+hit(14,y+101,372,75,'Review forecast',scout)
+note(now<until?tip:crew.every((_,i)=>unlocked(i))?'Choose up to five  ·  '+deck.length+' selected':'Clear Story missions to recruit   •   '+deck.length+' selected',y+205,now<until?yellow:aqua,17)
+crew.forEach(([name,n],i)=>{
+let x=15+i%4*94,a=y+225+Math.floor(i/4)*72,locked=!unlocked(i),on=deck.includes(i)
+box(x,a,87,65,11,on?'#3d6276':night,2,on?aqua:ink)
+portrait(i,x+26,a+25,.65,false,locked)
+if(on)oval(x+74,a+12,8,aqua,8,1)
+txt(on?deck.indexOf(i)+1:'',x+74,a+13,12,ink)
+if(locked){
+ oval(x+63,a+21,6,null,8,3,lilac)
+ box(x+54,a+21,18,14,4,lilac,1)
+ oval(x+63,a+27,2,ink)
+}else txt(n,x+63,a+32,16,yellow)
+txt(locked?'Mission '+earnAt[i]:name,x+43,a+53,locked?14:15,locked?lilac:white)
+hit(x,a,87,65,locked?'Locked. '+requirement(i):(on?'Remove ':'Select ')+name,()=>pick(i))
+})
+btn(14,y+529,85,'Back',route)
+btn(107,y+529,116,'Almanac',book)
+btn(232,y+529,154,'Launch',()=>deck.some(validShooter)?begin():msg('Choose a shooter like Blitz'),yellow)
+}
+function almanac(){
+let y=H/2-294,a=side?swarm:crew,known=i=>profileKnown(i,side)
+title('Field Almanac',y+17)
+for(let j of [0,1])btn(25+j*180,y+50,170,j?'Swarm':'Crew',()=>{side=j;entry=max(0,(j?swarm:crew).findIndex((_,i)=>known(i)))},j===side?aqua:violet)
+panel(16,y+112,368,405,'#f4c68b',17)
+box(23,y+114,354,395,14,'#fff1cb',2,'#ffda9e')
+for(let j=0;j<9;j++){box(11,y+138+j*43,21,8,4,'#a391ba',2)}
+let page=Math.floor(entry/8)
+a.forEach((v,i)=>{
+if(Math.floor(i/8)!==page)return
+let x=43+i%4*66,h=y+125+Math.floor(i%8/4)*55
+box(x,h,60,51,9,i===entry?'#fcaa4e':'#e9d8ae',i===entry?2:0)
+portrait(i,x+30,h+25,.72,side,!known(i))
+hit(x-1,h,64,54,known(i)?v[0]:'Undiscovered '+(i+1),()=>{entry=i;sound(2,.12)})
+})
+btn(309,y+127,52,page?'Prev':'Next',()=>{entry=page?0:8},violet,57,14)
+txt(page?'2 of 2':'1 of 2',335,y+214,14,ink)
+line('#d9aa73',2,47,y+244,355,y+244)
+let v=a[entry],ok=known(entry)
+oval(101,y+310,50,'#efd6a0')
+portrait(entry,101,y+310,1.45,side,!ok)
+txt(ok?v[0]:'Unknown',251,y+286,25,ink)
+txt(ok?side?v[1]+' base HP   ·   '+(v[2]>.28?'Fast':v[2]<.2?'Slow':'Steady'):v[1]+' energy   ·   '+v[2]+' HP':'Undiscovered',251,y+321,16,violet,0,195)
+lines(ok?v[side?3:5]:side?'Meet this bug in battle to reveal its profile.':requirement(entry)+' to recruit this cat for both modes.',205,y+382,314,16,ink)
+if(ok)lines(v[side?4:6],205,y+442,314,16,'#804324')
+txt(a.filter((_,i)=>known(i)).length+(side?' of 16 discovered':' of 16 recruited'),139,y+553,16,lilac)
+btn(274,y+531,105,'Close',()=>mode=back,yellow)
+}
+function tutorial(){
+let y=H/2-263
+panel(17,y,366,525,night,24)
+note('FLIGHT SCHOOL   •   '+(lesson+1)+' of 4',y+42,aqua,16)
+let [head,a,b]=[
+['Protect the seed','Bugs march down from the top. Each escape costs one hull point.','Keep the bottom safe. A royal bug costs three hull points!'],
+['Power up','Tap Volt, then tap an empty bottom tile. Volt makes energy for new crew.','Energy also builds over time. A dim card needs energy or time to recharge.'],
+['Defend each lane','Choose Blitz and tap a tile in the lane with the warning arrows. Blitz fires upward.','Place Tank above Blitz to block the Swarm while Blitz keeps firing.'],
+['Turn the tide','Tap a deployed cat to upgrade or sell it. Tap an empty tile to move it for 15 energy.','Defeat bugs to charge Pulse. Tap it at 100% to hit every bug and slow the Swarm.']][lesson]
+title(head,y+89)
+for(let l=0;l<3;l++)for(let r=0;r<2;r++)box(80+l*81,y+125+r*74,77,70,9,'#456188',2)
+if(lesson===0){bug(0,200,y+155,.88);core(200,y+235,.77);for(let x of [119,281])line(yellow,4,x-8,y+180,x,y+189,x+8,y+180)}
+if(lesson===1){cat(1,200,y+234,.98);bolt(200,y+161,1.5)}
+if(lesson===2){cat(0,200,y+234,.95);cat(2,200,y+158,.95);bug(1,120,y+161,.77)}
+if(lesson===3){cat(0,200,y+225,1,0,0,2);for(let x of [119,281])bug(2,x,y+155,.82);oval(200,y+218,78,null,56,3,aqua)}
+lines(a,200,y+299,314,17,white);lines(b,200,y+372,314,16,lilac)
+btn(37,y+449,143,'Skip tutorial',()=>{done()},violet,49,16);btn(193,y+449,170,lesson===3?returnTo==='play'?'Start defense':'Finish':'Next',()=>{if(++lesson===4){done()}},yellow,49)
+}
+function board(){
+let w=W(),s=min(w/70,D/66,1.3),tiles=arcade?['#305582','#3b6995']:zone===1?['#245663','#316879']:zone===5?['#553d71','#674c88']:['#365680','#436791']
+box(8,T-6,384,B-T+17,10,'#272449',3)
+for(let l=0;l<lanes;l++){
+let x=X(l),warning=plan.find(p=>p.l===l&&p.t-clock<4)
+for(let r=0;r<depth;r++){
+let y=Y(r),a=x-w/2+1,b=y-D/2+1,u=cell(l,r),lit=focus&&focus===u
+box(a,b,w-2,D-3,7,lit?'#916e43':tiles[(r+l)%2],lit?3:1,lit?yellow:'#233253')
+line('#ffffff24',1,a+6,b+3,a+w-8,b+3)
+line('#99d9ff38',3,x-6,y+2,x,y-2,x+6,y+2)
+for(let j of [-1,1])oval(x+j*(w/2-8),b+D-11,1.6,'#293d63')
+if(!u&&(sel>=0||focus))box(a+2,b+2,w-6,D-7,6,'#70fff61c',1.4,'#88ffe6aa')
+let label=rescue===1&&l===1&&r===depth-1?' Rescue pod':rescue===2&&pads.some(p=>p.l===l&&p.r===r)?' Relay':mark&&mark.l===l&&mark.r===r?' Meteor target':''
+hit(a,b,w,D,'Lane '+(l+1)+' row '+(r+1)+(u?' '+names[u.i]:'')+label,()=>tap(l,r))}
+if(warning){box(x-w/2,T,w,D,4,grad(T,D,'#ff454bc9','#ff454b00'));line(yellow,4,x-9,T+6,x,T+13,x+9,T+6);txt(swarm[warning.i][0],x,T+27,13,white,4,w-4)}
+box(x-w*.4,B+2,w*.8,5,2,life===1?red:aqua)}
+for(let u of units){let x=X(u.l),y=Y(u.r)
+if(u.guard)oval(x,y,32*s,'#76eeff46',31*s,2,aqua)
+cat(u.i,x,y,s,u.p*5,0,u.rank)
+if(u.hp<u.max)bar(x,y+D*.32,w*.62,u.hp/u.max,aqua)}
+for(let e of bugs){
+let x=X(e.l),y=Y(e.r),k=s*(e.i===5?.54:e.i===4||e.i===15?1.08:.83)
+g.save();if(hidden(e))g.globalAlpha=.55
+bug(e.i,x,y,k,e.hit,e.atk>.85);g.restore()
+bar(x,y-k*30,w*.64,e.hp/e.max,red)
+if(e.shield)bar(x,y-k*30-6,w*.64,e.shield/20,aqua)
+let a=hidden(e)?e.i===10?'Tunnel':'Cloak':e.pin?'Pinned':e.ground?'Grounded':e.slow?'Slow':e.haste?'Haste':e.jump?'Jump':e.i===8?'Air':e.armor?'Armor':e.i===13?'Blast':e.i===11?'Heal':e.i===14?'Boost':(e.i===4||e.i===15)&&e.call<2?'Rally':''
+if(a)txt(a,x,y+24*k,13,yellow,4,w-2)}
+if(rescue)markers()
+for(let f of fx){
+let x=X(f.l),y=Y(f.r)
+g.save();g.globalAlpha=min(1,f.time*5)
+if(f.target){let a=X(f.target.l),b=Y(f.target.r)
+let q=1-f.time/.22,h=x+(a-x)*q,v=y+(b-y)*q
+if(f.style===11){v-=65*sin(q*pi);oval(h,v,7,f.c,7,2);glint(h,v,1,white)}
+else if(f.style===7){line(f.c,5,x,y,(x+a)/2-8,(y+b)/2,(x+a)/2+9,(y+b)/2,a,b);line(white,1.5,x,y,(x+a)/2-8,(y+b)/2,(x+a)/2+9,(y+b)/2,a,b)}
+else if([8,12,15].includes(f.style)){line(f.c,5,x,y,a,b);line(white,1.6,x,y,a,b)}
+else{let t=max(0,q-.15);line(f.c,7,x+(a-x)*t,y+(b-y)*t,h,v);oval(h,v,4,white)}
+if(q>.7)glint(a,b,1.3,white)}
+else{for(let j=0;j<6;j++){let t=(.65-f.time)*65;glint(x+t*cos(j*1.05),y+t*sin(j*1.05),f.time,f.c)}
+if(f.str)txt(f.str,x,y-42*(.65-f.time),16,f.c,4)}
+g.restore()}
+}
+function hud(){
+box(0,0,400,86,0,'#181636ed')
+txt(rescue?'Rescue '+rescue:arcade?'Arcade  '+score:'Mission '+level,84,22,18,yellow,0,150)
+txt('Wave '+wave+(arcade?'':' of '+mission()[2].split(' ').length),83,48,16)
+txt('Hull '+life,202,33,18,life<2?red:aqua)
+btn(245,9,59,speed+'x',()=>speed=3-speed,night,44)
+btn(312,9,78,'Pause',pause,violet,44,16)
+note(rescue?goalText():arcade?nextIntel():mission()[0],73,mark?yellow:lilac,15)
+let y=B+16
+bolt(27,y+21,.9);txt(Math.floor(energy),74,y+22,21,yellow,0,65)
+btn(253,y,135,charge===100?'Pulse ready':'Pulse '+charge+'%',()=>{
+if(charge<100)return msg('Defeat bugs to charge Pulse')
+charge=0;for(let e of bugs.slice()){e.slow=5;hurt(e,18,-1);effect(e,aqua,'Pulse')}
+sound(3,.26)},charge===100?aqua:violet,41,15)
+txt(rescue?'Emergency':arcade?lanes<6?'Lane '+(lanes+1)+' at '+(lanes===4?'1,200':'3,000'):'Best '+best:chapter===2?'Crown Rift':chapters[chapter],178,y+23,15,lilac,0,135)
+note(mark?(moved()?'Keep the red tile empty until impact':focus===mark.u?'Tap a safe tile to move for free':'Tap the marked cat, then a free tile'):now<until?tip:focus?names[focus.i]+'   ·   '+Math.ceil(focus.hp)+' HP   ·   Tap a free tile to move for 15':sel>=0?crew[sel][5]:'Choose a cat, then tap a tile',y+65,now<until?yellow:white,15,375)
+if(focus){
+let u=focus,fee=u.rank===2?25:Math.ceil(cost[u.i]*1.25),trap=[5,13].includes(u.i)
+btn(12,y+89,93,'Cancel',()=>focus=null,night,56)
+if(!trap)btn(113,y+89,160,(u.rank===2?'Repair ':'Upgrade ')+fee,()=>{
+if(energy<fee)return msg('Need more energy')
+if(u.rank===2&&u.hp>=u.max)return msg('Already at full health')
+energy-=fee;if(u.rank===1){u.rank++;u.max*=2}u.hp=u.max;focus=null;sound(3,.22)},yellow,56)
+btn(282,y+89,106,'Sell +'+Math.floor(cost[u.i]/2),()=>{energy+=Math.floor(cost[u.i]/2);units.splice(units.indexOf(u),1);focus=null;sound(2,.2)},violet,56)
+}else deck.forEach((i,j)=>{
+let x=200-deck.length*38+j*76,a=y+81-(sel===i?4:0),ok=cool[i]<=0&&energy>=cost[i]
+panel(x+3,a,70,78,sel===i?'#427676':ok?'#50497e':'#2c2951',11)
+if(sel===i)box(x+3,a,70,78,11,null,3,aqua)
+txt(names[i],x+38,a+12,14,ok?white:lilac)
+cat(i,x+38,a+39,.61)
+if(cool[i]>0){box(x+4,a+19,68,40,5,'#161438bb');txt(Math.ceil(cool[i])+'s',x+38,a+39,17)}
+bolt(x+22,a+67,.55);txt(cost[i],x+46,a+67,16,ok?yellow:lilac)
+hit(x+3,a,70,78,names[i]+' '+cost[i]+' energy',()=>{sel=sel===i?-1:i;until=0;sound(2,.14,1.23)})
+})
+}
+function pause(){if(mode==='play'){mode='pause';music();save(true)}}
+function overlay(){
+hits=[];box(0,0,400,H,0,'#0c092abf')
+let y=H/2-216,p=mode==='pause',won=mode==='won',end=won&&level===15
+panel(27,y,346,432,night,25)
+if(p)core(200,y+59,1.15);else if(won&&rescue){for(let j=0;j<9;j++)glint(200+68*cos(j*.7+now*.4),y+65+36*sin(j*.7+now*.4),1,yellow);if(rescue===1)pod(200,y+64,1.3);else cat(0,200,y+65,1.2,0,0,2)}else if(won)cat(0,200,y+65,1.25,0,0,2);else bug(4,200,y+62,1.24)
+title(p?'Paused':rescue?won?['Pod rescued!','Relays online!','Crew saved!'][rescue-1]:'Rescue failed':end?'Seeds delivered!':won?'Mission clear':arcade?'Run over':'Reactor lost',y+126)
+note(rescue?mission()[0]:arcade?'Score '+score+'   ·   Best '+best:'Mission '+level+'   ·   '+mission()[0],y+165,aqua,17)
+note(rescue?p?mission()[1]:won?'Rescue star earned!':reason||'The reactor lost power.':p?'Your crew will wait here.':end?'A new forest takes root among the stars.':won?'The route home is open.':'Check the Almanac to plan your next stand.',y+196,lilac,15,313)
+btn(54,y+228,292,p?'Resume':won&&rescue?'Emergency Missions':won?end?'Story map':'Next mission':'Retry',()=>{if(p){mode='play';music()}else if(won&&rescue)mode='dispatch';else if(end)map();else if(won){chapter=Math.floor(level/5);prepare(level+1)}else begin()},yellow,52)
+btn(54,y+296,139,p?muted?'Sound off':'Sound on':'Change crew',p?toggle:scout,violet,46,16)
+btn(205,y+296,141,'Almanac',book,violet,46)
+btn(54,y+358,292,p?'Main menu':'Save and exit',home,ink)
+}
+function draw(){
+hits=[];space()
+if(['prep','map','lesson','book','scout','dispatch'].includes(mode))box(0,0,400,H,0,grad(0,H,'#18153899','#221941ed','#17152f'))
+if(mode==='intro')menu()
+else if(mode==='recruit')reveal()
+else if(mode==='map')story()
+else if(mode==='dispatch')dispatch()
+else if(mode==='scout')briefing()
+else if(mode==='prep')prep()
+else if(mode==='lesson')tutorial()
+else if(mode==='book')almanac()
+else{board();hud();if(mode!=='play')overlay()}
+sync()
+}
+let last=0
+function frame(ms){now=ms/1000;let dt=min(.1,now-last);last=now
+if(mode==='play'){for(let j=0;j<speed*3;j++)tick(dt/3);fx=fx.filter(f=>(f.time-=dt)>0)}
+draw();requestAnimationFrame(frame)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play'){mode='pause';music()}})
+requestAnimationFrame(frame)
+
+if(typeof requestProgress==='function')requestProgress()
+</script></body></html>
+

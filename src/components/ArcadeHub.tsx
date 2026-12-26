@@ -159,24 +159,6 @@ function CloseIcon() {
   );
 }
 
-function ExternalIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="13"
-      height="13"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 10L10 4M10 4H5.5M10 4V8.5" />
-    </svg>
-  );
-}
-
 export default function ArcadeHub() {
   const shouldReduceMotion = useReducedMotion();
   const { exitArcade } = useWorldTransition();
@@ -195,6 +177,12 @@ export default function ArcadeHub() {
   const totalGames = ARCADE_GAMES.length;
   const hasMultipleGames = totalGames > 1;
   const currentGame = ARCADE_GAMES[selectedIndex] ?? ARCADE_GAMES[0];
+  const prevGame = hasMultipleGames
+    ? ARCADE_GAMES[(selectedIndex - 1 + totalGames) % totalGames]
+    : null;
+  const nextGame = hasMultipleGames
+    ? ARCADE_GAMES[(selectedIndex + 1) % totalGames]
+    : null;
 
   const stepSlide = useCallback(
     (delta: number) => {
@@ -208,9 +196,9 @@ export default function ArcadeHub() {
   const handleDragEnd = useCallback(
     (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
       if (!hasMultipleGames) return;
-      if (info.offset.x < -55 || info.velocity.x < -300) {
+      if (info.offset.x < -50 || info.velocity.x < -280) {
         stepSlide(1);
-      } else if (info.offset.x > 55 || info.velocity.x > 300) {
+      } else if (info.offset.x > 50 || info.velocity.x > 280) {
         stepSlide(-1);
       }
     },
@@ -261,7 +249,6 @@ export default function ArcadeHub() {
     }
   }, [isExpanded]);
 
-  // Sync native browser Fullscreen API exit (e.g. pressing Esc in native fullscreen)
   useEffect(() => {
     const onFsChange = () => {
       if (!document.fullscreenElement) {
@@ -274,7 +261,6 @@ export default function ArcadeHub() {
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Keyboard navigation: Escape closes modal/fullscreen/game; Left/Right slides cards
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -415,7 +401,6 @@ export default function ArcadeHub() {
                     : "w-fit max-w-full rounded-[1.25rem] border border-white/15 shadow-[0_32px_100px_rgba(0,0,0,0.88)]",
                 )}
               >
-                {/* Sleek IDE-Style Titlebar: Title on left, Icon-only buttons on right */}
                 <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#14131E] pl-4 pr-1.5">
                   <span className="font-arcade-sans truncate text-xs font-semibold uppercase tracking-[0.14em] text-white/85">
                     {activeGame.title}
@@ -454,7 +439,6 @@ export default function ArcadeHub() {
                   </div>
                 </div>
 
-                {/* Exact 9:16 Viewport Stage (Mathematically guaranteed 0px crop on PC & Mobile) */}
                 {isExpanded ? (
                   <div className="flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black p-2 sm:p-3">
                     <div
@@ -503,7 +487,7 @@ export default function ArcadeHub() {
               </div>
             </motion.section>
           ) : (
-            /* ARCADE CARD SLIDER STAGE */
+            /* 5-GAME COVER-FLOW CARD SLIDER STAGE */
             <motion.section
               key="arcade-slider"
               initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
@@ -513,8 +497,8 @@ export default function ArcadeHub() {
               aria-label="Playable games"
               className="flex w-full flex-col items-center"
             >
-              {/* Distinctive Arcade Marquee Title */}
-              <div className="mb-7 text-center sm:mb-9">
+              {/* Distinctive Solid Marquee Title */}
+              <div className="mb-6 text-center sm:mb-8">
                 <h1 className="font-arcade-display text-4xl tracking-[0.12em] text-[#FDE68A] [text-shadow:0_3px_0_rgba(120,53,15,0.8),0_10px_30px_rgba(245,158,11,0.34)] sm:text-6xl">
                   ARCADE
                 </h1>
@@ -523,20 +507,44 @@ export default function ArcadeHub() {
                 </p>
               </div>
 
-              {/* Card Slider Container (Flexible: centered hero for 1 game, swipeable carousel for 2+) */}
-              <div className="relative flex w-full items-center justify-center gap-4 sm:gap-7">
+              {/* Cover-Flow Slider Row: Prev Peek + Active Card + Next Peek */}
+              <div className="relative flex w-full items-center justify-center gap-4 md:gap-6 lg:gap-8">
                 {hasMultipleGames && (
                   <button
                     type="button"
                     onClick={() => stepSlide(-1)}
                     aria-label="Previous game"
-                    className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/75 backdrop-blur-md transition-colors hover:border-amber-300/40 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:inline-flex"
+                    className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/80 backdrop-blur-md transition-colors hover:border-amber-300/45 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:inline-flex"
                   >
                     <ChevronLeftIcon />
                   </button>
                 )}
 
-                <div className="relative flex w-[min(316px,calc(100vw-2rem))] justify-center sm:w-[332px]">
+                {/* Left Neighbor Peek Card (Desktop / Tablet) */}
+                {prevGame && (
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(-1)}
+                    aria-label={`Switch to ${prevGame.title}`}
+                    className="group hidden w-[210px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#120F1D]/65 p-2.5 opacity-50 backdrop-blur-md transition-all duration-300 hover:scale-[1.03] hover:border-white/25 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 md:flex lg:w-[230px]"
+                  >
+                    <div className="relative aspect-[9/14] w-full overflow-hidden rounded-[0.95rem] border border-white/10 bg-black">
+                      <Image
+                        src={prevGame.coverImage}
+                        alt={prevGame.title}
+                        fill
+                        sizes="230px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <span className="font-arcade-display mt-3 truncate text-center text-sm tracking-[0.06em] text-white/80 group-hover:text-white">
+                      {prevGame.title}
+                    </span>
+                  </button>
+                )}
+
+                {/* Center Active Hero Game Card (Swipeable) */}
+                <div className="relative flex w-[min(308px,calc(100vw-2rem))] shrink-0 justify-center sm:w-[324px]">
                   <AnimatePresence mode="wait" custom={slideDirection}>
                     {currentGame && (
                       <motion.article
@@ -545,28 +553,26 @@ export default function ArcadeHub() {
                         initial={
                           shouldReduceMotion
                             ? false
-                            : { opacity: 0, x: slideDirection * 36, scale: 0.97 }
+                            : { opacity: 0, x: slideDirection * 42, scale: 0.96 }
                         }
                         animate={{ opacity: 1, x: 0, scale: 1 }}
                         exit={
                           shouldReduceMotion
                             ? undefined
-                            : { opacity: 0, x: slideDirection * -36, scale: 0.97 }
+                            : { opacity: 0, x: slideDirection * -42, scale: 0.96 }
                         }
-                        transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: "easeOut" }}
+                        transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: "easeOut" }}
                         drag={hasMultipleGames ? "x" : false}
                         dragConstraints={{ left: 0, right: 0 }}
-                        dragElastic={0.18}
+                        dragElastic={0.2}
                         onDragEnd={handleDragEnd}
-                        className="group relative flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-amber-200/20 bg-[#120F1D]/82 p-3 shadow-[0_30px_90px_rgba(0,0,0,0.82),0_0_50px_rgba(245,158,11,0.09)] backdrop-blur-xl transition-colors hover:border-amber-200/35"
+                        className="group relative flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-amber-200/22 bg-[#120F1D]/86 p-3 shadow-[0_30px_90px_rgba(0,0,0,0.82),0_0_52px_rgba(245,158,11,0.1)] backdrop-blur-xl transition-colors hover:border-amber-200/38"
                       >
-                        {/* Subtle top cabinet rim highlight */}
                         <div
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/50 to-transparent"
                         />
 
-                        {/* Game Cover Screenshot */}
                         <button
                           type="button"
                           onClick={() => startGame(currentGame)}
@@ -577,13 +583,12 @@ export default function ArcadeHub() {
                             src={currentGame.coverImage}
                             alt={`${currentGame.title} screenshot`}
                             fill
-                            sizes="(min-width: 640px) 320px, 88vw"
+                            sizes="(min-width: 640px) 324px, 88vw"
                             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                             priority
                           />
                         </button>
 
-                        {/* Game Title + Start & About Buttons Only */}
                         <div className="mt-4 px-1 pb-0.5">
                           <h2 className="font-arcade-display text-center text-xl tracking-[0.06em] text-white">
                             {currentGame.title}
@@ -613,40 +618,83 @@ export default function ArcadeHub() {
                   </AnimatePresence>
                 </div>
 
+                {/* Right Neighbor Peek Card (Desktop / Tablet) */}
+                {nextGame && (
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(1)}
+                    aria-label={`Switch to ${nextGame.title}`}
+                    className="group hidden w-[210px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#120F1D]/65 p-2.5 opacity-50 backdrop-blur-md transition-all duration-300 hover:scale-[1.03] hover:border-white/25 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 md:flex lg:w-[230px]"
+                  >
+                    <div className="relative aspect-[9/14] w-full overflow-hidden rounded-[0.95rem] border border-white/10 bg-black">
+                      <Image
+                        src={nextGame.coverImage}
+                        alt={nextGame.title}
+                        fill
+                        sizes="230px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <span className="font-arcade-display mt-3 truncate text-center text-sm tracking-[0.06em] text-white/80 group-hover:text-white">
+                      {nextGame.title}
+                    </span>
+                  </button>
+                )}
+
                 {hasMultipleGames && (
                   <button
                     type="button"
                     onClick={() => stepSlide(1)}
                     aria-label="Next game"
-                    className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/75 backdrop-blur-md transition-colors hover:border-amber-300/40 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:inline-flex"
+                    className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/80 backdrop-blur-md transition-colors hover:border-amber-300/45 hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:inline-flex"
                   >
                     <ChevronRightIcon />
                   </button>
                 )}
               </div>
 
-              {/* Slider Indicators (Shown automatically once 2+ games exist) */}
+              {/* Slider Controls & Indicators (Mobile prev/next buttons + clean progress pills) */}
               {hasMultipleGames && (
-                <div className="mt-6 flex items-center gap-2" role="tablist" aria-label="Choose game">
-                  {ARCADE_GAMES.map((game, idx) => (
-                    <button
-                      key={game.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={idx === selectedIndex}
-                      aria-label={`Select ${game.title}`}
-                      onClick={() => {
-                        setSlideDirection(idx > selectedIndex ? 1 : -1);
-                        setSelectedIndex(idx);
-                      }}
-                      className={cn(
-                        "h-2 cursor-pointer rounded-full transition-all",
-                        idx === selectedIndex
-                          ? "w-7 bg-amber-400"
-                          : "w-2 bg-white/25 hover:bg-white/45",
-                      )}
-                    />
-                  ))}
+                <div className="mt-6 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(-1)}
+                    aria-label="Previous game"
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/80 backdrop-blur-md transition-colors hover:border-amber-300/45 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:hidden"
+                  >
+                    <ChevronLeftIcon />
+                  </button>
+
+                  <div className="flex items-center gap-2" role="tablist" aria-label="Choose game">
+                    {ARCADE_GAMES.map((game, idx) => (
+                      <button
+                        key={game.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={idx === selectedIndex}
+                        aria-label={`Select ${game.title}`}
+                        onClick={() => {
+                          setSlideDirection(idx > selectedIndex ? 1 : -1);
+                          setSelectedIndex(idx);
+                        }}
+                        className={cn(
+                          "h-2 cursor-pointer rounded-full transition-all",
+                          idx === selectedIndex
+                            ? "w-7 bg-amber-400"
+                            : "w-2 bg-white/25 hover:bg-white/45",
+                        )}
+                      />
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(1)}
+                    aria-label="Next game"
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-[#120F1C]/80 text-white/80 backdrop-blur-md transition-colors hover:border-amber-300/45 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 sm:hidden"
+                  >
+                    <ChevronRightIcon />
+                  </button>
                 </div>
               )}
 
@@ -664,7 +712,7 @@ export default function ArcadeHub() {
         </AnimatePresence>
       </div>
 
-      {/* Desktop Viewport-Anchored Cool Bit Arcade Host */}
+      {/* Desktop Viewport-Anchored Cool Bit Arcade Host (Bubble cleanly to the RIGHT) */}
       {currentGame && (
         <ArcadeBit
           key={`desktop-${currentGame.id}`}
@@ -753,27 +801,15 @@ export default function ArcadeHub() {
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-5">
+              <div className="mt-6 flex items-center border-t border-white/10 pt-5">
                 <button
                   type="button"
                   onClick={() => startGame(aboutGame)}
-                  className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-5 text-sm font-bold tracking-wide text-black transition-all hover:from-amber-200 hover:to-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-5 text-sm font-bold tracking-wide text-black transition-all hover:from-amber-200 hover:to-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
                   <PlayIcon className="h-3.5 w-3.5" />
                   <span>Start Game</span>
                 </button>
-
-                {aboutGame.sekaiUrl && (
-                  <a
-                    href={aboutGame.sekaiUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-semibold text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.13] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                  >
-                    <span>Sekai</span>
-                    <ExternalIcon />
-                  </a>
-                )}
               </div>
             </motion.div>
           </motion.div>

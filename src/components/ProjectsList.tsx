@@ -11,7 +11,7 @@ import type { Project } from "@/types";
 const SELECTED_PROJECT_IDS = [
   "medusa-npc",
   "medusa-algorithm-simulator",
-  "posyandu-pintar",
+  "medusa-racegame-lsl",
 ] as const;
 
 const featuredProjects = SELECTED_PROJECT_IDS

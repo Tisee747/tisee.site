@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# tisee.site
 
-## Getting Started
+Personal portfolio website for Tisee, built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, and Framer Motion.
 
-First, run the development server:
+Live site: [tisee.site](https://tisee.site)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Highlights
+
+- **Portfolio & Experience (`/`)**: Minimal editorial overview of background, internship experience, technical stack, selected projects, and direct contact links.
+- **Project Archive (`/projects`)**: Filterable showcase covering AI/ML, backend, fullstack, web, and mobile work with repository and live demo links.
+- **Bit Companion & Hidden Arcade (`/play`)**: An interactive pixel-art cat guide (`Bit`) that accompanies visitors through each section and opens a standalone dark-mode Arcade featuring playable HTML5 games built by Tisee, complete with a cover-flow game selector, responsive fullscreen framing, and toggleable CC0 background music.
+- **Security & Performance**: Static prerendering across all routes, scoped Content Security Policy headers (with isolated frame headers for `/games/*`), `COOP`/`CORP` protection, AVIF/WebP image delivery, and CDN cache tuning in `next.config.ts`.
+
+## Tech Stack
+
+- **Framework**: Next.js 16 (Turbopack, App Router), React 19, TypeScript 5
+- **Styling & Motion**: Tailwind CSS 4, Framer Motion
+- **Deployment**: Vercel
+
+## Project Structure
+
+```text
+.
+|-- public/
+|   |-- audio/              # CC0 Arcade background music (OGG + MP3)
+|   |-- games/              # Standalone playable HTML5 games
+|   |-- images/             # Project previews, journey photos, Bit sprites, and icons
+|   `-- resume.pdf          # Public resume PDF
+|-- src/
+|   |-- app/                # Next.js App Router pages (/, /projects, /play)
+|   |-- components/         # UI sections, Bit companion, Arcade hub, and portal transitions
+|   |-- data/               # Portfolio experience, project archive, and Arcade game catalog
+|   `-- types/              # Shared TypeScript definitions
+`-- next.config.ts          # Security headers, CSP policies, and asset cache rules
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Local Development
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Requirements: Node.js 20+ and npm.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-To learn more about Next.js, take a look at the following resources:
+## Verification
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Audio Attribution
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Arcade background music ("Stage Select") by Juhani Junkala, licensed under CC0 1.0 Universal (Public Domain).

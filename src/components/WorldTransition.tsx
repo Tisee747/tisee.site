@@ -24,8 +24,12 @@ interface TransitionState {
   mode: TransitionMode;
   phase: TransitionPhase;
   origin: TransitionOrigin;
+  maxRadius: number;
   targetPath: string;
 }
+
+const ARCADE_PORTAL_EASE: [number, number, number, number] = [0.35, 0.05, 0.2, 1];
+const SITE_PORTAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 interface WorldTransitionContextValue {
   enterArcade: (origin?: TransitionOrigin) => void;
@@ -49,6 +53,7 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
   const shouldReduceMotion = useReducedMotion();
 
   const [state, setState] = useState<TransitionState | null>(null);
+  const isTransitioningRef = useRef(false);
   const navTimerRef = useRef<number | null>(null);
   const failsafeTimerRef = useRef<number | null>(null);
 
@@ -70,6 +75,7 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
     }
   }, [pathname, router]);
 
+  const activeMode = state?.mode ?? null;
   const activePhase = state?.phase ?? "idle";
   const activeTargetPath = state?.targetPath ?? "";
 
@@ -77,31 +83,38 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (activePhase !== "covering" || pathname !== activeTargetPath) return;
 
+    const holdMs = activeMode === "to-arcade" ? 420 : 120;
     const timer = window.setTimeout(() => {
       setState((curr) => (curr ? { ...curr, phase: "revealing" } : null));
-    }, 120);
+    }, holdMs);
 
     return () => window.clearTimeout(timer);
-  }, [activePhase, activeTargetPath, pathname]);
+  }, [activeMode, activePhase, activeTargetPath, pathname]);
 
   // Unmount portal overlay cleanly right after the reveal fade finishes
   useEffect(() => {
     if (activePhase !== "revealing") return;
 
+    const fadeMs = activeMode === "to-arcade" ? 580 : 340;
     const timer = window.setTimeout(() => {
+      clearTimers();
+      isTransitioningRef.current = false;
       setState(null);
-    }, 340);
+    }, fadeMs);
 
     return () => window.clearTimeout(timer);
-  }, [activePhase]);
+  }, [activeMode, activePhase, clearTimers]);
 
   useEffect(() => {
-    return () => clearTimers();
+    return () => {
+      isTransitioningRef.current = false;
+      clearTimers();
+    };
   }, [clearTimers]);
 
   const startTransition = useCallback(
     (mode: TransitionMode, targetPath: string, origin?: TransitionOrigin) => {
-      if (pathname === targetPath) return;
+      if (pathname === targetPath || isTransitioningRef.current) return;
 
       if (shouldReduceMotion) {
         router.push(targetPath);
@@ -109,28 +122,36 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
       }
 
       clearTimers();
+      isTransitioningRef.current = true;
 
-      const fallbackOrigin: TransitionOrigin =
-        mode === "to-arcade"
+      const resolvedOrigin: TransitionOrigin =
+        origin ??
+        (mode === "to-arcade"
           ? { x: 56, y: Math.max(80, window.innerHeight - 56) }
-          : { x: 96, y: 42 };
+          : { x: 96, y: 42 });
+
+      const maxDx = Math.max(resolvedOrigin.x, window.innerWidth - resolvedOrigin.x);
+      const maxDy = Math.max(resolvedOrigin.y, window.innerHeight - resolvedOrigin.y);
+      const maxRadius = Math.ceil(Math.hypot(maxDx, maxDy) + 40);
 
       setState({
         mode,
         phase: "covering",
-        origin: origin ?? fallbackOrigin,
+        origin: resolvedOrigin,
+        maxRadius,
         targetPath,
       });
 
-      // Push route right as the expanding portal covers the viewport
+      const navDelayMs = mode === "to-arcade" ? 940 : 360;
       navTimerRef.current = window.setTimeout(() => {
         router.push(targetPath);
-      }, 360);
+      }, navDelayMs);
 
-      // Safety fallback: never allow the overlay to linger if navigation stalls
+      const failsafeMs = mode === "to-arcade" ? 3500 : 1800;
       failsafeTimerRef.current = window.setTimeout(() => {
+        isTransitioningRef.current = false;
         setState(null);
-      }, 1800);
+      }, failsafeMs);
     },
     [clearTimers, pathname, router, shouldReduceMotion],
   );
@@ -170,7 +191,10 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
             initial={{ opacity: 1 }}
             animate={{ opacity: state.phase === "revealing" ? 0 : 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            transition={{
+              duration: isToArcade ? 0.55 : 0.32,
+              ease: [0.22, 1, 0.36, 1],
+            }}
           >
             {/* Expanding circular world portal from exact click origin */}
             <motion.div
@@ -183,11 +207,16 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
                 clipPath: `circle(0px at ${state.origin.x}px ${state.origin.y}px)`,
               }}
               animate={{
-                clipPath: `circle(155vmax at ${state.origin.x}px ${state.origin.y}px)`,
+                clipPath: isToArcade
+                  ? `circle(${state.maxRadius}px at ${state.origin.x}px ${state.origin.y}px)`
+                  : `circle(155vmax at ${state.origin.x}px ${state.origin.y}px)`,
               }}
-              transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+              transition={{
+                duration: isToArcade ? 1.05 : 0.44,
+                ease: isToArcade ? ARCADE_PORTAL_EASE : SITE_PORTAL_EASE,
+              }}
             >
-              {/* Subtle center pulse inside the dark portal when warping into Arcade */}
+              {/* Center pulse inside the dark portal when warping into Arcade */}
               {isToArcade ? (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.9 }}
@@ -195,14 +224,18 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
                     opacity: state.phase === "covering" ? 1 : 0,
                     scale: state.phase === "covering" ? 1 : 1.06,
                   }}
-                  transition={{ duration: 0.22, delay: 0.14, ease: "easeOut" }}
+                  transition={{
+                    duration: state.phase === "covering" ? 0.48 : 0.32,
+                    delay: state.phase === "covering" ? 0.38 : 0,
+                    ease: "easeOut",
+                  }}
                   className="flex flex-col items-center gap-2 text-center"
                 >
                   <span className="font-arcade-display text-3xl tracking-[0.16em] text-[#FDE68A] [text-shadow:0_3px_0_rgba(120,53,15,0.85),0_8px_28px_rgba(245,158,11,0.35)] sm:text-5xl">
                     ARCADE
                   </span>
                   <span className="font-arcade-sans text-xs font-medium uppercase tracking-[0.26em] text-amber-100/60">
-                    Loading cabinet
+                    Entering arcade
                   </span>
                 </motion.div>
               ) : (
@@ -220,25 +253,99 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
               )}
             </motion.div>
 
-            {/* Crisp shockwave ring bursting from Bit / Back button */}
-            <motion.span
-              className={
-                isToArcade
-                  ? "pointer-events-none fixed rounded-full border-2 border-amber-300/80 shadow-[0_0_24px_rgba(251,191,36,0.55)]"
-                  : "pointer-events-none fixed rounded-full border border-zinc-900/20"
-              }
-              style={{
-                left: state.origin.x,
-                top: state.origin.y,
-                width: 48,
-                height: 48,
-                marginLeft: -24,
-                marginTop: -24,
-              }}
-              initial={{ scale: 0.5, opacity: 0.95 }}
-              animate={{ scale: 18, opacity: 0 }}
-              transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
-            />
+            {/* Razor-sharp golden wave lines synced to the opening Arcade portal */}
+            {isToArcade ? (
+              <svg
+                className="pointer-events-none fixed inset-0 h-full w-full"
+                aria-hidden="true"
+              >
+                {/* Soft amber halo riding the exact leading edge of the dark portal */}
+                <motion.circle
+                  cx={state.origin.x}
+                  cy={state.origin.y}
+                  fill="none"
+                  stroke="#F59E0B"
+                  strokeWidth={10}
+                  initial={{ r: 0, opacity: 0 }}
+                  animate={{ r: state.maxRadius, opacity: [0, 0.24, 0.18, 0] }}
+                  transition={{
+                    r: { duration: 1.05, ease: ARCADE_PORTAL_EASE },
+                    opacity: { duration: 1.05, times: [0, 0.12, 0.8, 1], ease: "linear" },
+                  }}
+                />
+                {/* Primary crisp golden line locked 1:1 to the dark portal opening edge */}
+                <motion.circle
+                  cx={state.origin.x}
+                  cy={state.origin.y}
+                  fill="none"
+                  stroke="#FDE68A"
+                  strokeWidth={2.5}
+                  initial={{ r: 0, opacity: 0.95 }}
+                  animate={{ r: state.maxRadius, opacity: [0.95, 0.95, 0.78, 0] }}
+                  transition={{
+                    r: { duration: 1.05, ease: ARCADE_PORTAL_EASE },
+                    opacity: { duration: 1.05, times: [0, 0.2, 0.82, 1], ease: "linear" },
+                  }}
+                />
+                {/* Secondary trailing golden line sweeping across the dark portal */}
+                <motion.circle
+                  cx={state.origin.x}
+                  cy={state.origin.y}
+                  fill="none"
+                  stroke="#FCD34D"
+                  strokeWidth={1.5}
+                  initial={{ r: 0, opacity: 0 }}
+                  animate={{ r: state.maxRadius, opacity: [0, 0.8, 0.55, 0] }}
+                  transition={{
+                    r: { duration: 1.12, delay: 0.16, ease: ARCADE_PORTAL_EASE },
+                    opacity: {
+                      duration: 1.12,
+                      delay: 0.16,
+                      times: [0, 0.16, 0.78, 1],
+                      ease: "linear",
+                    },
+                  }}
+                />
+                {/* Delicate third echo line completing the opening ripple */}
+                <motion.circle
+                  cx={state.origin.x}
+                  cy={state.origin.y}
+                  fill="none"
+                  stroke="#FDE68A"
+                  strokeWidth={1}
+                  initial={{ r: 0, opacity: 0 }}
+                  animate={{ r: state.maxRadius, opacity: [0, 0.45, 0.26, 0] }}
+                  transition={{
+                    r: { duration: 1.18, delay: 0.3, ease: ARCADE_PORTAL_EASE },
+                    opacity: {
+                      duration: 1.18,
+                      delay: 0.3,
+                      times: [0, 0.16, 0.75, 1],
+                      ease: "linear",
+                    },
+                  }}
+                />
+              </svg>
+            ) : (
+              /* Snappy subtle shockwave ring when returning to tisee.site */
+              <motion.span
+                className="pointer-events-none fixed rounded-full border border-zinc-900/20"
+                style={{
+                  left: state.origin.x,
+                  top: state.origin.y,
+                  width: 48,
+                  height: 48,
+                  marginLeft: -24,
+                  marginTop: -24,
+                }}
+                initial={{ scale: 0.45, opacity: 0.9 }}
+                animate={{ scale: 18, opacity: 0 }}
+                transition={{
+                  duration: 0.52,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>

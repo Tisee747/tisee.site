@@ -22,7 +22,7 @@ export const ARCADE_GAMES: ArcadeGame[] = [
       "Use Left and Right Arrow keys (or A and D) to keep your balance, and press Space or tap the screen to hop over obstacles.",
     techStack: ["HTML5", "Three.js", "WebGL", "JavaScript", "Web Audio API", "Sekai"],
     coverImage: "/images/games/wobble-hop-cover.webp",
-    embedPath: "/games/wobble-hop.html",
+    embedPath: "/games/wobble-hop.html?v=4ff36e2a0f27",
     accentHex: "#F59E0B",
     glowHex: "#A855F7",
     stageWashHex: "#7C2D56",

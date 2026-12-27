@@ -273,7 +273,13 @@ export default function ArcadeHub() {
           return;
         }
         if (activeGame && !document.fullscreenElement) {
-          exitGame();
+          // Clicking outside the game already pauses it. Return keyboard
+          // focus without closing the paused run or discarding its progress.
+          if (activeGame.id === "wobble-hop") {
+            iframeRef.current?.focus();
+          } else {
+            exitGame();
+          }
         }
         return;
       }
@@ -439,39 +445,35 @@ export default function ArcadeHub() {
                   </div>
                 </div>
 
-                {isExpanded ? (
-                  <div className="flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black p-2 sm:p-3">
-                    <div
-                      className="relative flex min-h-0 flex-1 w-full items-center justify-center"
-                      style={{ containerType: "size" }}
-                    >
-                      <div
-                        className="relative overflow-hidden bg-black"
-                        style={{
-                          width: "min(100cqw, calc(100cqh * 9 / 16))",
-                          height: "min(100cqh, calc(100cqw * 16 / 9))",
-                        }}
-                      >
-                        <iframe
-                          key={iframeKey}
-                          ref={iframeRef}
-                          src={activeGame.embedPath}
-                          title={`${activeGame.title} HTML5 game`}
-                          allow="autoplay; fullscreen"
-                          className="block h-full w-full border-0 bg-black"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="relative flex items-center justify-center overflow-hidden bg-black">
+                {/* Keep the iframe mounted when switching between the two 9:16 sizes. */}
+                <div
+                  className={
+                    isExpanded
+                      ? "flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black p-2 sm:p-3"
+                      : "contents"
+                  }
+                >
+                  <div
+                    className={
+                      isExpanded
+                        ? "relative flex min-h-0 flex-1 w-full items-center justify-center"
+                        : "relative flex items-center justify-center overflow-hidden bg-black"
+                    }
+                    style={isExpanded ? { containerType: "size" } : undefined}
+                  >
                     <div
                       className="relative overflow-hidden bg-black"
-                      style={{
-                        width:
-                          "min(calc(100vw - 2rem), 416px, calc((100dvh - 9.5rem) * 9 / 16))",
-                        aspectRatio: "9 / 16",
-                      }}
+                      style={
+                        isExpanded
+                          ? {
+                              width: "min(100cqw, calc(100cqh * 9 / 16))",
+                              height: "min(100cqh, calc(100cqw * 16 / 9))",
+                            }
+                          : {
+                              width: "min(calc(100vw - 2rem), 416px, calc((100dvh - 9.5rem) * 9 / 16))",
+                              aspectRatio: "9 / 16",
+                            }
+                      }
                     >
                       <iframe
                         key={iframeKey}
@@ -483,7 +485,7 @@ export default function ArcadeHub() {
                       />
                     </div>
                   </div>
-                )}
+                </div>
               </div>
             </motion.section>
           ) : (

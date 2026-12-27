@@ -374,7 +374,7 @@ export default function ArcadeHub() {
       <div
         className={cn(
           "relative z-10 mx-auto flex w-full flex-1 flex-col items-center justify-center",
-          isExpanded ? "p-0" : "max-w-6xl px-4 pb-10 pt-1 sm:px-8",
+          isExpanded ? "p-0" : "max-w-6xl px-4 pb-10 pt-1 sm:px-8 xl:pb-20 2xl:pb-12",
         )}
       >
         <AnimatePresence mode="wait">
@@ -508,7 +508,7 @@ export default function ArcadeHub() {
               </div>
 
               {/* Cover-Flow Slider Row: Prev Peek + Active Card + Next Peek */}
-              <div className="relative flex w-full items-center justify-center gap-4 md:gap-6 lg:gap-8">
+              <div className="relative flex w-full items-center justify-center gap-4 lg:gap-5 xl:gap-8">
                 {hasMultipleGames && (
                   <button
                     type="button"
@@ -520,13 +520,13 @@ export default function ArcadeHub() {
                   </button>
                 )}
 
-                {/* Left Neighbor Peek Card (Desktop / Tablet) */}
+                {/* Left Neighbor Peek Card (Tablet Landscape & Desktop) */}
                 {prevGame && (
                   <button
                     type="button"
                     onClick={() => stepSlide(-1)}
                     aria-label={`Switch to ${prevGame.title}`}
-                    className="group hidden w-[210px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#120F1D]/65 p-2.5 opacity-50 backdrop-blur-md transition-all duration-300 hover:scale-[1.03] hover:border-white/25 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 md:flex lg:w-[230px]"
+                    className="group hidden w-[190px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#120F1D]/65 p-2.5 opacity-50 backdrop-blur-md transition-all duration-300 hover:scale-[1.03] hover:border-white/25 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 lg:flex xl:w-[205px] 2xl:w-[230px]"
                   >
                     <div className="relative aspect-[9/14] w-full overflow-hidden rounded-[0.95rem] border border-white/10 bg-black">
                       <Image
@@ -618,13 +618,13 @@ export default function ArcadeHub() {
                   </AnimatePresence>
                 </div>
 
-                {/* Right Neighbor Peek Card (Desktop / Tablet) */}
+                {/* Right Neighbor Peek Card (Tablet Landscape & Desktop) */}
                 {nextGame && (
                   <button
                     type="button"
                     onClick={() => stepSlide(1)}
                     aria-label={`Switch to ${nextGame.title}`}
-                    className="group hidden w-[210px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#120F1D]/65 p-2.5 opacity-50 backdrop-blur-md transition-all duration-300 hover:scale-[1.03] hover:border-white/25 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 md:flex lg:w-[230px]"
+                    className="group hidden w-[190px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#120F1D]/65 p-2.5 opacity-50 backdrop-blur-md transition-all duration-300 hover:scale-[1.03] hover:border-white/25 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 lg:flex xl:w-[205px] 2xl:w-[230px]"
                   >
                     <div className="relative aspect-[9/14] w-full overflow-hidden rounded-[0.95rem] border border-white/10 bg-black">
                       <Image

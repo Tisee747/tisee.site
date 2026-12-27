@@ -52,7 +52,7 @@ export default function BackToTop() {
       onClick={scrollToTop}
       aria-label="Back to top"
       title="Back to top"
-      className={`fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-900 shadow-[0_10px_30px_rgba(24,24,27,0.14)] backdrop-blur transition-[opacity,transform,border-color,background-color] duration-200 hover:border-zinc-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:h-12 sm:w-12 ${
+      className={`fixed bottom-[max(0.875rem,env(safe-area-inset-bottom))] right-3.5 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-900 shadow-[0_10px_30px_rgba(24,24,27,0.14)] backdrop-blur transition-[opacity,transform,border-color,background-color] duration-200 hover:border-zinc-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:h-12 sm:w-12 ${
         visible
           ? "pointer-events-auto translate-y-0 opacity-100"
           : "pointer-events-none translate-y-2 opacity-0"

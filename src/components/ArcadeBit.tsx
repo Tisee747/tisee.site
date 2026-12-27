@@ -133,7 +133,7 @@ export default function ArcadeBit({
   if (placement === "mobile-inline") {
     return (
       <div
-        className="mt-6 flex w-[min(324px,calc(100vw-2rem))] items-end gap-3 sm:w-[340px] lg:hidden"
+        className="mt-6 flex w-[min(324px,calc(100vw-2rem))] items-end gap-3 sm:w-[348px] xl:hidden"
         aria-label="Cool Bit arcade host"
       >
         <button
@@ -190,7 +190,7 @@ export default function ArcadeBit({
 
   return (
     <div
-      className="pointer-events-none fixed bottom-5 left-5 z-30 hidden items-end gap-3 lg:flex"
+      className="pointer-events-none fixed bottom-5 left-5 z-30 hidden items-end gap-3 xl:flex"
       aria-label="Cool Bit arcade host"
     >
       <button
@@ -248,7 +248,7 @@ export default function ArcadeBit({
             transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className="pointer-events-auto relative mb-2 max-w-[285px] rounded-2xl rounded-bl-sm border border-amber-200/20 bg-[#141122]/92 py-2.5 pl-3.5 pr-8 text-[13.5px] font-medium leading-[1.45] text-amber-50/95 shadow-[0_14px_38px_rgba(0,0,0,0.68)] backdrop-blur-md"
+            className="pointer-events-auto relative mb-2 max-w-[235px] rounded-2xl rounded-bl-sm border border-amber-200/20 bg-[#141122]/92 py-2.5 pl-3.5 pr-8 text-[13px] font-medium leading-[1.45] text-amber-50/95 shadow-[0_14px_38px_rgba(0,0,0,0.68)] backdrop-blur-md 2xl:max-w-[285px] 2xl:text-[13.5px]"
           >
             <p className="m-0">{currentLine}</p>
 

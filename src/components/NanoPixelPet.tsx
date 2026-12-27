@@ -327,7 +327,7 @@ export default function NanoPixelPet() {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-3.5 left-3.5 z-40 flex items-end gap-2.5 sm:bottom-5 sm:left-5"
+      className="pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-[4.5rem] z-40 flex items-end gap-2 sm:bottom-5 sm:left-5 sm:right-24 sm:gap-2.5"
       aria-label="Bit site guide"
     >
       <button
@@ -342,7 +342,7 @@ export default function NanoPixelPet() {
         onMouseLeave={() => setHovered(false)}
         aria-label="Click Bit to unlock something fun"
         title="Psst... click me"
-        className="pointer-events-auto group relative flex h-[68px] w-[68px] shrink-0 cursor-pointer select-none flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4 sm:h-[78px] sm:w-[78px]"
+        className="pointer-events-auto group relative flex h-[56px] w-[56px] shrink-0 cursor-pointer select-none flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4 sm:h-[78px] sm:w-[78px]"
       >
         <motion.div
           animate={
@@ -368,13 +368,13 @@ export default function NanoPixelPet() {
             height={80}
             priority
             draggable={false}
-            className="h-16 w-16 select-none object-contain drop-shadow-[0_6px_12px_rgba(9,9,11,0.16)] sm:h-[74px] sm:w-[74px]"
+            className="h-[52px] w-[52px] select-none object-contain drop-shadow-[0_6px_12px_rgba(9,9,11,0.16)] sm:h-[74px] sm:w-[74px]"
           />
         </motion.div>
 
         <span
           aria-hidden="true"
-          className="-mt-1 h-1.5 w-10 rounded-full bg-zinc-950/15 blur-[2px]"
+          className="-mt-1 h-1.5 w-8 rounded-full bg-zinc-950/15 blur-[2px] sm:w-10"
         />
       </button>
 
@@ -395,11 +395,11 @@ export default function NanoPixelPet() {
             transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className="pointer-events-auto relative mb-1.5 max-w-[min(256px,calc(100vw-6.5rem))] rounded-2xl rounded-bl-sm border border-zinc-200/95 bg-white/95 py-2.5 pl-3.5 pr-8 text-[13px] font-normal leading-[1.45] text-zinc-800 shadow-[0_12px_32px_rgba(9,9,11,0.12)] backdrop-blur-md sm:max-w-[310px] sm:text-[13.5px]"
+            className="pointer-events-auto relative mb-1 min-w-0 max-w-[260px] rounded-2xl rounded-bl-sm border border-zinc-200/95 bg-white/95 py-2 pl-3 pr-7 text-[12.5px] font-normal leading-[1.4] text-zinc-800 shadow-[0_12px_32px_rgba(9,9,11,0.12)] backdrop-blur-md sm:mb-1.5 sm:max-w-[310px] sm:py-2.5 sm:pl-3.5 sm:pr-8 sm:text-[13.5px] sm:leading-[1.45]"
           >
             <p className="m-0">{displayMessage.text}</p>
             {displayMessage.hint && (
-              <p className="m-0 mt-1 text-[11.5px] font-medium text-zinc-500 sm:text-[12px]">
+              <p className="m-0 mt-1 text-[11px] font-medium text-zinc-500 sm:text-[12px]">
                 {displayMessage.hint}
               </p>
             )}

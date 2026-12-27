@@ -54,7 +54,7 @@ export default function Footer() {
 
   return (
     <footer
-      className="relative mt-auto w-full scroll-mt-20 overflow-hidden bg-white pb-10 pt-10 md:pt-12 lg:pt-14"
+      className="relative mt-auto w-full scroll-mt-20 overflow-hidden bg-white pb-24 pt-10 sm:pb-12 md:pt-12 lg:pt-14"
       id="contact"
     >
       <SectionArtwork variant="contact" className="opacity-70 lg:opacity-55" />

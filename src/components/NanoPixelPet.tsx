@@ -10,7 +10,7 @@ type BitPose = "sit" | "blink" | "groom";
 
 interface BitMessage {
   text: string;
-  hint?: string;
+  ctaLabel?: string;
 }
 
 const POSE_SPRITES: Record<BitPose, string> = {
@@ -27,31 +27,32 @@ const SECTION_LINES: Record<string, BitMessage> = {
     text: "Core Stack: the languages, frameworks, and tools Tisee works with day to day.",
   },
   projects: {
-    text: "Featured Projects: selected software and AI builds you can inspect in detail.",
+    text: "Featured Projects: selected software and AI builds. Tisee also builds playable web games.",
+    ctaLabel: "Try the Arcade",
   },
   contact: {
     text: "Reach Out: want to collaborate or hire Tisee? Email and social links are right here.",
-    hint: "(or click me if you want a quick game break first)",
+    ctaLabel: "Take a quick game break",
   },
 };
 
 const TOP_RETURN_MESSAGE: BitMessage = {
-  text: "Back at the top. You can read the intro or open Tisee's resume from here.",
-  hint: "(psst... click me if you want to play something fun)",
+  text: "Back at the top. Read the intro, open the resume, or hop into the hidden Arcade.",
+  ctaLabel: "Play something fun",
 };
 
 const IDLE_MESSAGES: BitMessage[] = [
   {
     text: "Still browsing? Take your time, I will just groom my paws right here.",
-    hint: "(psst... click me if you want to see something fun)",
+    ctaLabel: "Play something fun",
   },
   {
-    text: "Fun fact: there is a secret side to this website.",
-    hint: "(click me to find it)",
+    text: "Fun fact: there is a secret game room tucked behind this portfolio.",
+    ctaLabel: "Open Arcade",
   },
   {
-    text: "Need a quick break from reading resumes?",
-    hint: "(click me to play something fun)",
+    text: "Need a quick break from reading resumes? Three playable games are waiting.",
+    ctaLabel: "Play now",
   },
 ];
 
@@ -68,6 +69,40 @@ function DismissIcon() {
       strokeLinecap="round"
     >
       <path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" />
+    </svg>
+  );
+}
+
+function MiniPlayIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="9"
+      height="9"
+      viewBox="0 0 12 12"
+      fill="currentColor"
+      className="shrink-0"
+    >
+      <path d="M3 2.1a.65.65 0 0 1 .98-.56l6.4 3.9a.65.65 0 0 1 0 1.12l-6.4 3.9A.65.65 0 0 1 3 9.9V2.1Z" />
+    </svg>
+  );
+}
+
+function MiniArrowIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="11"
+      height="11"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0 transition-transform duration-150 group-hover/cta:translate-x-0.5"
+    >
+      <path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5" />
     </svg>
   );
 }
@@ -104,7 +139,7 @@ export default function NanoPixelPet() {
     router.prefetch("/play");
   }, [router]);
 
-  const speak = useCallback((nextMessage: BitMessage, durationMs = 7600) => {
+  const speak = useCallback((nextMessage: BitMessage, durationMs = 8200) => {
     if (hideTimerRef.current !== null) {
       window.clearTimeout(hideTimerRef.current);
     }
@@ -175,7 +210,7 @@ export default function NanoPixelPet() {
     };
   }, [isPlayPage, shouldReduceMotion]);
 
-  // First-dialog greeting with subtle hidden hint so visitors notice Bit is interactive
+  // First-dialog greeting with clear interactive CTA pill so visitors recognize Bit opens the Arcade
   useEffect(() => {
     if (isPlayPage) return;
 
@@ -190,9 +225,9 @@ export default function NanoPixelPet() {
         speak(
           {
             text: "This is the full project archive. Filter by category to explore Tisee's work.",
-            hint: "(psst... click me if you want to play something fun)",
+            ctaLabel: "Play something fun",
           },
-          8200,
+          9500,
         );
       }, 450);
       return () => window.clearTimeout(t);
@@ -202,10 +237,10 @@ export default function NanoPixelPet() {
       if (introRunningRef.current) {
         speak(
           {
-            text: "Hi! I'm Bit, Tisee's site guide. Scroll around and I'll walk you through each section.",
-            hint: "(psst... click me if you want to play something fun)",
+            text: "Hi! I'm Bit, Tisee's site guide. Scroll around or click me for a hidden surprise.",
+            ctaLabel: "Play something fun",
           },
-          9000,
+          11000,
         );
         introRunningRef.current = false;
       }
@@ -230,7 +265,7 @@ export default function NanoPixelPet() {
         if (visitedSectionRef.current && lastSectionRef.current !== "top") {
           lastSectionRef.current = "top";
           introRunningRef.current = false;
-          speak(TOP_RETURN_MESSAGE, 6800);
+          speak(TOP_RETURN_MESSAGE, 8000);
         }
         return;
       }
@@ -255,7 +290,7 @@ export default function NanoPixelPet() {
 
       const nextMsg = SECTION_LINES[activeId];
       if (nextMsg) {
-        speak(nextMsg, 7500);
+        speak(nextMsg, 8500);
       }
     };
 
@@ -282,7 +317,7 @@ export default function NanoPixelPet() {
         introRunningRef.current = false;
         const nextMsg = IDLE_MESSAGES[idleIdxRef.current % IDLE_MESSAGES.length];
         idleIdxRef.current += 1;
-        speak(nextMsg, 6800);
+        speak(nextMsg, 8000);
         resetIdle();
       }, 20000);
     };
@@ -312,7 +347,8 @@ export default function NanoPixelPet() {
   const activePose: BitPose = shouldReduceMotion || hovered ? "sit" : pose;
   const displayMessage: BitMessage | null = hovered
     ? {
-        text: "Curious? Click me to see what's hidden here.",
+        text: "Curious? Click to unlock Tisee's hidden arcade.",
+        ctaLabel: "Enter Arcade",
       }
     : message;
 
@@ -340,8 +376,8 @@ export default function NanoPixelPet() {
         }}
         onFocus={prefetchArcade}
         onMouseLeave={() => setHovered(false)}
-        aria-label="Click Bit to unlock something fun"
-        title="Psst... click me"
+        aria-label="Click Bit to open Tisee's Arcade"
+        title="Click me to open Arcade"
         className="pointer-events-auto group relative flex h-[56px] w-[56px] shrink-0 cursor-pointer select-none flex-col items-center justify-end bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-4 sm:h-[78px] sm:w-[78px]"
       >
         <motion.div
@@ -384,11 +420,11 @@ export default function NanoPixelPet() {
         <Image src="/images/bit/bit-cat-lick.webp" alt="" width={16} height={16} />
       </span>
 
-      {/* Speech bubble cleanly positioned to the RIGHT of Bit */}
+      {/* Speech bubble (when speaking) OR compact understated Play pill (when idle/dismissed) */}
       <AnimatePresence mode="wait">
-        {displayMessage && (
+        {displayMessage ? (
           <motion.div
-            key={`${displayMessage.text}-${displayMessage.hint ?? ""}`}
+            key={`${displayMessage.text}-${displayMessage.ctaLabel ?? ""}`}
             initial={shouldReduceMotion ? false : { opacity: 0, x: -6, scale: 0.96 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={shouldReduceMotion ? undefined : { opacity: 0, x: -4, scale: 0.96 }}
@@ -398,10 +434,21 @@ export default function NanoPixelPet() {
             className="pointer-events-auto relative mb-1 min-w-0 max-w-[260px] rounded-2xl rounded-bl-sm border border-zinc-200/95 bg-white/95 py-2 pl-3 pr-7 text-[12.5px] font-normal leading-[1.4] text-zinc-800 shadow-[0_12px_32px_rgba(9,9,11,0.12)] backdrop-blur-md sm:mb-1.5 sm:max-w-[310px] sm:py-2.5 sm:pl-3.5 sm:pr-8 sm:text-[13.5px] sm:leading-[1.45]"
           >
             <p className="m-0">{displayMessage.text}</p>
-            {displayMessage.hint && (
-              <p className="m-0 mt-1 text-[11px] font-medium text-zinc-500 sm:text-[12px]">
-                {displayMessage.hint}
-              </p>
+
+            {displayMessage.ctaLabel && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={handleOpenArcade}
+                  onMouseEnter={prefetchArcade}
+                  onFocus={prefetchArcade}
+                  className="group/cta inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-zinc-950 px-2.5 py-1 text-[11px] font-medium tracking-wide text-white transition-colors hover:bg-zinc-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 sm:px-3 sm:py-1 sm:text-[11.5px]"
+                >
+                  <MiniPlayIcon />
+                  <span>{displayMessage.ctaLabel}</span>
+                  <MiniArrowIcon />
+                </button>
+              </div>
             )}
 
             {!hovered && (
@@ -420,6 +467,23 @@ export default function NanoPixelPet() {
               className="absolute -left-[6px] bottom-3.5 h-3 w-3 rotate-45 border-b border-l border-zinc-200/95 bg-white"
             />
           </motion.div>
+        ) : (
+          <motion.button
+            key="bit-compact-play-cue"
+            type="button"
+            onClick={handleOpenArcade}
+            onMouseEnter={prefetchArcade}
+            onFocus={prefetchArcade}
+            initial={shouldReduceMotion ? false : { opacity: 0, x: -4, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={shouldReduceMotion ? undefined : { opacity: 0, x: -4, scale: 0.96 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
+            aria-label="Open Tisee's Arcade"
+            className="pointer-events-auto group/cta mb-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/95 bg-white/95 px-2.5 py-1 text-[11.5px] font-medium text-zinc-700 shadow-[0_8px_22px_rgba(9,9,11,0.1)] backdrop-blur-md transition-colors hover:border-zinc-400 hover:bg-zinc-950 hover:text-white active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 sm:mb-3 sm:px-3 sm:py-1.5 sm:text-xs"
+          >
+            <MiniPlayIcon />
+            <span>Play</span>
+          </motion.button>
         )}
       </AnimatePresence>
     </div>

@@ -41,8 +41,8 @@ export const ARCADE_GAMES: ArcadeGame[] = [
     howToPlay:
       "Drag the gold tools onto the board to line up the path, then hit Run to release the tomatoes.",
     techStack: ["HTML5", "Canvas 2D", "Physics Engine", "JavaScript", "Sekai"],
-    coverImage: "/images/games/tomato-twins-cover.webp",
-    embedPath: "/games/tomato-twins.html",
+    coverImage: "/images/games/tomato-twins-cover-v2.webp",
+    embedPath: "/games/tomato-twins.html?v=2",
     accentHex: "#F87171",
     glowHex: "#34D399",
     stageWashHex: "#1E4D45",

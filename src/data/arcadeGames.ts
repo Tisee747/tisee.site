@@ -19,10 +19,10 @@ export const ARCADE_GAMES: ArcadeGame[] = [
     description:
       "A 3D circus balancing arcade game where you steer Pip Mouse across rolling cheese wheels, trick boxes, and high wires without losing your balance.",
     howToPlay:
-      "Push the stick up, press W or use the up arrow to roll forward. Steer with the stick, WASD or arrow keys. Hold Jump or Space to charge, aim, then release to hop. Drag the scene to look around. Hold Shift for slower turns on a keyboard.",
+      "Use Left and Right Arrow keys (or A and D) to keep your balance, and press Space or tap the screen to hop over obstacles.",
     techStack: ["HTML5", "Three.js", "WebGL", "JavaScript", "Web Audio API", "Sekai"],
     coverImage: "/images/games/wobble-hop-cover.webp",
-    embedPath: "/games/wobble-hop.html?v=2673e3b3c6db",
+    embedPath: "/games/wobble-hop.html?v=4ff36e2a0f27",
     accentHex: "#F59E0B",
     glowHex: "#A855F7",
     stageWashHex: "#7C2D56",

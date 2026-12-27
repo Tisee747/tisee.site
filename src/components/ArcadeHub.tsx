@@ -174,7 +174,6 @@ export default function ArcadeHub() {
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  const isWobbleHop = activeGame?.id === "wobble-hop";
   const totalGames = ARCADE_GAMES.length;
   const hasMultipleGames = totalGames > 1;
   const currentGame = ARCADE_GAMES[selectedIndex] ?? ARCADE_GAMES[0];
@@ -274,7 +273,13 @@ export default function ArcadeHub() {
           return;
         }
         if (activeGame && !document.fullscreenElement) {
-          exitGame();
+          // Clicking outside the game already pauses it. Return keyboard
+          // focus without closing the paused run or discarding its progress.
+          if (activeGame.id === "wobble-hop") {
+            iframeRef.current?.focus();
+          } else {
+            exitGame();
+          }
         }
         return;
       }
@@ -336,12 +341,7 @@ export default function ArcadeHub() {
   }, [activeGame]);
 
   return (
-    <div
-      className={cn(
-        "font-arcade-sans relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#07060D] text-white selection:bg-amber-400/30 selection:text-amber-100",
-        isWobbleHop && "h-dvh",
-      )}
-    >
+    <div className="font-arcade-sans relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#07060D] text-white selection:bg-amber-400/30 selection:text-amber-100">
       <ArcadeBackdrop
         paused={Boolean(activeGame)}
         accentHex={(activeGame ?? currentGame)?.accentHex}
@@ -351,12 +351,7 @@ export default function ArcadeHub() {
 
       {/* Minimal Floating Top Controls (Back Portal + Smart Arcade BGM Toggle) */}
       {!isExpanded && (
-        <header
-          className={cn(
-            "relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 sm:px-8",
-            isWobbleHop ? "shrink-0 py-3 [@media(max-height:540px)]:hidden" : "py-5 sm:py-6",
-          )}
-        >
+        <header className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-5 sm:px-8 sm:py-6">
           <button
             ref={backButtonRef}
             type="button"
@@ -385,11 +380,7 @@ export default function ArcadeHub() {
       <div
         className={cn(
           "relative z-10 mx-auto flex w-full flex-1 flex-col items-center justify-center",
-          isExpanded
-            ? "p-0"
-            : isWobbleHop
-              ? "min-h-0 max-w-6xl px-2 pb-3 sm:px-5 sm:pb-5 [@media(max-height:540px)]:p-0"
-              : "max-w-6xl px-4 pb-10 pt-1 sm:px-8 xl:pb-20 2xl:pb-12",
+          isExpanded ? "p-0" : "max-w-6xl px-4 pb-10 pt-1 sm:px-8 xl:pb-20 2xl:pb-12",
         )}
       >
         <AnimatePresence mode="wait">
@@ -405,7 +396,6 @@ export default function ArcadeHub() {
               className={cn(
                 "flex items-center justify-center",
                 isExpanded ? "fixed inset-0 z-50 h-dvh w-screen" : "w-full",
-                isWobbleHop && !isExpanded && "h-full min-h-0 max-h-[72rem]",
               )}
             >
               <div
@@ -414,9 +404,7 @@ export default function ArcadeHub() {
                   "flex flex-col overflow-hidden bg-[#0E0D16]",
                   isExpanded
                     ? "h-dvh w-screen rounded-none border-0"
-                    : "max-w-full rounded-[1.25rem] border border-white/15 shadow-[0_32px_100px_rgba(0,0,0,0.88)]",
-                  !isExpanded && (isWobbleHop ? "h-full w-full [@media(max-height:540px)]:rounded-none" : "w-fit"),
-                  isWobbleHop && "pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]",
+                    : "w-fit max-w-full rounded-[1.25rem] border border-white/15 shadow-[0_32px_100px_rgba(0,0,0,0.88)]",
                 )}
               >
                 <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-[#14131E] pl-4 pr-1.5">
@@ -430,7 +418,7 @@ export default function ArcadeHub() {
                       onClick={restartGame}
                       aria-label="Restart game"
                       title="Restart"
-                      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
                       <RestartIcon />
                     </button>
@@ -440,7 +428,7 @@ export default function ArcadeHub() {
                       onClick={toggleFullscreen}
                       aria-label={isExpanded ? "Exit fullscreen" : "Enter fullscreen"}
                       title={isExpanded ? "Restore window" : "Fullscreen"}
-                      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-white/12 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
                       {isExpanded ? <RestoreIcon /> : <ExpandIcon />}
                     </button>
@@ -450,29 +438,33 @@ export default function ArcadeHub() {
                       onClick={exitGame}
                       aria-label="Close game"
                       title="Close"
-                      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                      className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                     >
                       <CloseIcon />
                     </button>
                   </div>
                 </div>
 
-                {/* Preserve one browsing context when entering and leaving fullscreen.
-                    Wobble Hop adapts to the viewport. Other games keep their portrait frame. */}
+                {/* Keep the iframe mounted when switching between the two 9:16 sizes. */}
                 <div
-                  className={cn(
-                    "relative flex items-center justify-center overflow-hidden bg-black",
-                    (isWobbleHop || isExpanded) && "min-h-0 w-full flex-1",
-                    isExpanded && !isWobbleHop && "p-2 sm:p-3",
-                  )}
-                  style={isExpanded && !isWobbleHop ? { containerType: "size" } : undefined}
+                  className={
+                    isExpanded
+                      ? "flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black p-2 sm:p-3"
+                      : "contents"
+                  }
                 >
                   <div
-                    className={cn("relative overflow-hidden bg-black", isWobbleHop && "h-full w-full")}
-                    style={
-                      isWobbleHop
-                        ? undefined
-                        : isExpanded
+                    className={
+                      isExpanded
+                        ? "relative flex min-h-0 flex-1 w-full items-center justify-center"
+                        : "relative flex items-center justify-center overflow-hidden bg-black"
+                    }
+                    style={isExpanded ? { containerType: "size" } : undefined}
+                  >
+                    <div
+                      className="relative overflow-hidden bg-black"
+                      style={
+                        isExpanded
                           ? {
                               width: "min(100cqw, calc(100cqh * 9 / 16))",
                               height: "min(100cqh, calc(100cqw * 16 / 9))",
@@ -481,16 +473,17 @@ export default function ArcadeHub() {
                               width: "min(calc(100vw - 2rem), 416px, calc((100dvh - 9.5rem) * 9 / 16))",
                               aspectRatio: "9 / 16",
                             }
-                    }
-                  >
-                    <iframe
-                      key={iframeKey}
-                      ref={iframeRef}
-                      src={activeGame.embedPath}
-                      title={`${activeGame.title} HTML5 game`}
-                      allow="autoplay; fullscreen"
-                      className="block h-full w-full border-0 bg-black"
-                    />
+                      }
+                    >
+                      <iframe
+                        key={iframeKey}
+                        ref={iframeRef}
+                        src={activeGame.embedPath}
+                        title={`${activeGame.title} HTML5 game`}
+                        allow="autoplay; fullscreen"
+                        className="block h-full w-full border-0 bg-black"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -772,7 +765,7 @@ export default function ArcadeHub() {
                   onClick={() => setAboutGame(null)}
                   aria-label="Close about dialog"
                   title="Close"
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                  className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                 >
                   <CloseIcon />
                 </button>

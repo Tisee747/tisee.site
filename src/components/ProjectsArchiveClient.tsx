@@ -148,10 +148,19 @@ function TechnologyIcon({ technology }: { technology: string }) {
 }
 
 export default function ProjectsArchiveClient() {
+  const searchParams = useSearchParams();
+  return <ProjectsArchive searchParams={searchParams} />;
+}
+
+// Prerender the same archive without interactive filters until the URL is available.
+export function ProjectsArchive({
+  searchParams,
+}: {
+  searchParams?: ReturnType<typeof useSearchParams>;
+}) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const urlCategory = searchParams.get("category");
+  const urlCategory = searchParams?.get("category") ?? null;
   const activeFilter: ProjectFilter = isValidFilter(urlCategory) ? urlCategory : "All";
 
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -189,7 +198,7 @@ export default function ProjectsArchiveClient() {
   });
 
   const selectFilter = (filter: ProjectFilter) => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(searchParams?.toString());
     if (filter === "All") {
       params.delete("category");
     } else {
@@ -219,7 +228,7 @@ export default function ProjectsArchiveClient() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2 md:hidden" role="group" aria-label="Filter projects">
+          <div className={searchParams ? "flex flex-wrap gap-2 md:hidden" : "hidden"} role="group" aria-label="Filter projects">
             {FILTERS.map((filter) => (
               <button
                 key={filter}
@@ -238,7 +247,7 @@ export default function ProjectsArchiveClient() {
             ))}
           </div>
 
-          <div ref={filterMenuRef} className="relative hidden md:flex md:justify-end">
+          <div ref={filterMenuRef} className={searchParams ? "relative hidden md:flex md:justify-end" : "hidden"}>
             <button
               ref={filterTriggerRef}
               type="button"
@@ -315,7 +324,7 @@ export default function ProjectsArchiveClient() {
 
               <div className="min-w-0">
                 <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h2 className="min-w-0 text-2xl font-medium tracking-tight text-zinc-950 md:text-3xl">
+                  <h2 className="min-w-0 wrap-anywhere text-2xl font-medium tracking-tight text-zinc-950 md:text-3xl">
                     {project.title}
                   </h2>
                   <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-600">

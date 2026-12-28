@@ -447,11 +447,15 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
 
     const holdMs = activeMode === "to-arcade" ? 380 : 100;
     const timer = window.setTimeout(() => {
+      // Reveal also enables pointer events on the destination. Accept a return
+      // trip immediately, even while the previous overlay is fading out.
+      clearTimers();
+      isTransitioningRef.current = false;
       setState((curr) => (curr ? { ...curr, phase: "revealing" } : null));
     }, holdMs);
 
     return () => window.clearTimeout(timer);
-  }, [activeMode, activePhase, activeTargetPath, pathname]);
+  }, [activeMode, activePhase, activeTargetPath, clearTimers, pathname]);
 
   // Unmount portal overlay cleanly right after the reveal fade finishes
   useEffect(() => {
@@ -459,13 +463,11 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
 
     const fadeMs = activeMode === "to-arcade" ? 490 : 320;
     const timer = window.setTimeout(() => {
-      clearTimers();
-      isTransitioningRef.current = false;
-      setState(null);
+      setState((curr) => (curr?.phase === "revealing" ? null : curr));
     }, fadeMs);
 
     return () => window.clearTimeout(timer);
-  }, [activeMode, activePhase, clearTimers]);
+  }, [activeMode, activePhase]);
 
   useEffect(() => {
     return () => {
@@ -478,7 +480,7 @@ export function WorldTransitionProvider({ children }: { children: ReactNode }) {
     (mode: TransitionMode, targetPath: string, origin?: TransitionOrigin) => {
       if (pathname === targetPath || isTransitioningRef.current) return;
 
-      if (shouldReduceMotion) {
+      if (shouldReduceMotion || typeof Element.prototype.animate !== "function") {
         router.push(targetPath);
         return;
       }

@@ -74,11 +74,15 @@ function DismissIcon() {
 
 export default function NanoPixelPet() {
   const pathname = usePathname();
+  // A tap can unmount Bit before a mouseleave event clears the hover hint.
+  if (pathname === "/play") return null;
+  return <PortfolioPet pathname={pathname} />;
+}
+
+function PortfolioPet({ pathname }: { pathname: string }) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
   const { enterArcade } = useWorldTransition();
-
-  const isPlayPage = pathname === "/play";
 
   const [message, setMessage] = useState<BitMessage | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -127,7 +131,7 @@ export default function NanoPixelPet() {
 
   // Gentle stationary cat idle loop: occasional blink & paw-licking grooming
   useEffect(() => {
-    if (isPlayPage || shouldReduceMotion) return;
+    if (shouldReduceMotion) return;
 
     let cancelled = false;
     let mainTimer: number | null = null;
@@ -173,12 +177,10 @@ export default function NanoPixelPet() {
       if (mainTimer !== null) window.clearTimeout(mainTimer);
       if (subTimer !== null) window.clearTimeout(subTimer);
     };
-  }, [isPlayPage, shouldReduceMotion]);
+  }, [shouldReduceMotion]);
 
   // First-dialog greeting with subtle hidden hint so visitors notice Bit is interactive
   useEffect(() => {
-    if (isPlayPage) return;
-
     lastSectionRef.current = null;
     visitedSectionRef.current = false;
     introRunningRef.current = true;
@@ -214,7 +216,7 @@ export default function NanoPixelPet() {
     return () => {
       window.clearTimeout(t);
     };
-  }, [pathname, isPlayPage, speak]);
+  }, [pathname, speak]);
 
   // Passive scroll section tracker
   useEffect(() => {
@@ -273,8 +275,6 @@ export default function NanoPixelPet() {
 
   // Occasional NPC idle line after 20s of inactivity
   useEffect(() => {
-    if (isPlayPage) return;
-
     const resetIdle = () => {
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
 
@@ -298,7 +298,7 @@ export default function NanoPixelPet() {
       window.removeEventListener("pointerdown", resetIdle);
       window.removeEventListener("keydown", resetIdle);
     };
-  }, [isPlayPage, speak]);
+  }, [speak]);
 
   useEffect(() => {
     return () => {
@@ -306,8 +306,6 @@ export default function NanoPixelPet() {
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
     };
   }, []);
-
-  if (isPlayPage) return null;
 
   const activePose: BitPose = shouldReduceMotion || hovered ? "sit" : pose;
   const displayMessage: BitMessage | null = hovered

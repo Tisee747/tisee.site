@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import ProjectsArchiveClient from "@/components/ProjectsArchiveClient";
+import ProjectsArchiveClient, { ProjectsArchive } from "@/components/ProjectsArchiveClient";
 
 export const metadata: Metadata = {
   title: "Projects | Tisee",
@@ -13,15 +13,7 @@ export const metadata: Metadata = {
 
 export default function ProjectsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-white px-6 pb-24 pt-28 md:px-12">
-          <div className="mx-auto max-w-6xl">
-            <div className="h-10 w-48 animate-pulse rounded-lg bg-zinc-100" />
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<ProjectsArchive />}>
       <ProjectsArchiveClient />
     </Suspense>
   );

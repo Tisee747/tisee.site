@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import type { NextConfig } from "next";
 
 const defaultCsp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://vercel.live",
+  "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline' https://vercel.live",
   "img-src 'self' data: blob: https://vercel.live https://vercel.com",
   "media-src 'self' data: blob:",
@@ -16,15 +19,26 @@ const defaultCsp = [
   "upgrade-insecure-requests",
 ].join("; ");
 
+// The exported games are standalone HTML with inline scripts. Hash their exact
+// contents at build time so updating a game also updates its script allowlist.
+function gameScriptSources(file: string) {
+  if (process.env.NODE_ENV === "development") return "'self' 'unsafe-inline'";
+  const html = readFileSync(`public/games/${file}`, "utf8").replace(/\r\n?/g, "\n");
+  const scripts = html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi);
+  const hashes = Array.from(scripts, ([, code]) =>
+    `'sha256-${createHash("sha256").update(code).digest("base64")}'`,
+  );
+  return hashes.join(" ") || "'none'";
+}
+
 const gameFrameCsp = [
-  "default-src 'self' data: blob:",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
+  "default-src 'none'",
+  "frame-src 'none'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://prod-data.sekai.chat",
   "media-src 'self' data: blob: https://prod-data.sekai.chat",
   "font-src 'self' data: blob: https://prod-data.sekai.chat",
   "connect-src 'self' data: blob: https://prod-data.sekai.chat",
-  "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'none'",
@@ -61,19 +75,24 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
         ],
       },
-      {
-        source: "/games/:path*",
-        headers: [
-          ...baseSecurityHeaders,
-          { key: "Content-Security-Policy", value: gameFrameCsp },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-          {
-            key: "Cache-Control",
-            value: "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
-          },
-        ],
-      },
+      ...readdirSync("public/games")
+        .filter((file) => file.endsWith(".html"))
+        .map((file) => ({
+          source: `/games/${file}`,
+          headers: [
+            ...baseSecurityHeaders,
+            {
+              key: "Content-Security-Policy",
+              value: `${gameFrameCsp}; script-src ${gameScriptSources(file)}`,
+            },
+            { key: "X-Frame-Options", value: "SAMEORIGIN" },
+            { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+            {
+              key: "Cache-Control",
+              value: "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+            },
+          ],
+        })),
       {
         source: "/audio/:path*",
         headers: [

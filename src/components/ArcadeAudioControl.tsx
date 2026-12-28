@@ -11,12 +11,16 @@ interface ArcadeAudioControlProps {
 const STORAGE_KEY = "tisee_arcade_bgm_muted";
 const TARGET_VOLUME = 0.24;
 
+let sessionMute: boolean | undefined;
 const muteListeners = new Set<() => void>();
 
 function subscribeMute(callback: () => void) {
   muteListeners.add(callback);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) callback();
+    if (event.key === STORAGE_KEY || event.key === null) {
+      sessionMute = undefined;
+      callback();
+    }
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -26,6 +30,7 @@ function subscribeMute(callback: () => void) {
 }
 
 function getMuteSnapshot(): boolean {
+  if (sessionMute !== undefined) return sessionMute;
   try {
     return window.localStorage.getItem(STORAGE_KEY) === "1";
   } catch {
@@ -40,8 +45,10 @@ function getMuteServerSnapshot(): boolean {
 function writeStoredMute(nextMuted: boolean) {
   try {
     window.localStorage.setItem(STORAGE_KEY, nextMuted ? "1" : "0");
+    sessionMute = undefined;
   } catch {
-    // ignore storage quota / private mode restrictions
+    // Private browsing or a full quota should not disable the mute button.
+    sessionMute = nextMuted;
   }
   muteListeners.forEach((listener) => listener());
 }
@@ -150,6 +157,10 @@ export default function ArcadeAudioControl({ suspended = false }: ArcadeAudioCon
         audio.volume = 0;
         await audio.play();
       }
+      if (audioRef.current !== audio || mutedRef.current || suspendedRef.current || document.hidden) {
+        audio.pause();
+        return false;
+      }
       rampVolume(audio, TARGET_VOLUME, 420);
       return true;
     } catch {
@@ -175,6 +186,7 @@ export default function ArcadeAudioControl({ suspended = false }: ArcadeAudioCon
       return;
     }
 
+    let disposed = false;
     let unlockAttached = false;
 
     const handleFirstGesture = () => {
@@ -189,7 +201,7 @@ export default function ArcadeAudioControl({ suspended = false }: ArcadeAudioCon
     };
 
     void tryPlay().then((started) => {
-      if (!started && !mutedRef.current && !suspendedRef.current) {
+      if (!disposed && !started && !mutedRef.current && !suspendedRef.current) {
         unlockAttached = true;
         window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
         window.addEventListener("keydown", handleFirstGesture, { passive: true });
@@ -197,6 +209,7 @@ export default function ArcadeAudioControl({ suspended = false }: ArcadeAudioCon
     });
 
     return () => {
+      disposed = true;
       if (unlockAttached) {
         window.removeEventListener("pointerdown", handleFirstGesture);
         window.removeEventListener("keydown", handleFirstGesture);
@@ -207,7 +220,8 @@ export default function ArcadeAudioControl({ suspended = false }: ArcadeAudioCon
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        fadeOutAndPause(120);
+        // Background tabs can freeze animation frames before a fade completes.
+        fadeOutAndPause(0);
       } else if (!mutedRef.current && !suspendedRef.current) {
         void tryPlay();
       }

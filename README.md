@@ -53,6 +53,15 @@ npx tsc --noEmit
 npm run build
 ```
 
+### Browser regression tests
+
+After `npm run build`, run `npx playwright install chromium firefox webkit` once
+and `npm run test:e2e`. The tests start a local production server on port 3210.
+They cover portfolio navigation, archive filters, game controls, fullscreen,
+and fallback behavior when browser features are unavailable. External game
+media is blocked during these tests. Hardware performance and audio still need
+real-device checks.
+
 ## Audio Attribution
 
 Arcade background music ("Stage Select") by Juhani Junkala, licensed under CC0 1.0 Universal (Public Domain).

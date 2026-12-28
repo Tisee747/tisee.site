@@ -22,6 +22,7 @@ export function FadeIn({ children, delay = 0, direction = "up", className }: Fad
 
   return (
     <motion.div
+      data-fade-in=""
       initial={shouldReduceMotion ? false : { opacity: 0, ...directions[direction] }}
       whileInView={{ opacity: 1, x: 0, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}

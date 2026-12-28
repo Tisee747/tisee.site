@@ -11,6 +11,8 @@ import { ARCADE_GAMES, type ArcadeGame } from "@/data/arcadeGames";
 import { cn } from "@/lib/utils";
 
 const MAX_GAME_STATE_BYTES = 65_536;
+// The games have fixed-size controls that overlap below this 9:16 viewport.
+const MIN_GAME_WIDTH = 270;
 
 function PlayIcon({ className = "" }: { className?: string }) {
   return (
@@ -170,9 +172,30 @@ export default function ArcadeHub() {
   const [iframeKey, setIframeKey] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
 
+  const swipeRef = useRef({ startX: 0, dragging: false });
   const backButtonRef = useRef<HTMLButtonElement>(null);
+  const aboutButtonRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const attachGameFrame = useCallback((frame: HTMLIFrameElement | null) => {
+    if (!frame?.parentElement) return;
+    iframeRef.current = frame;
+    // On short landscape screens shrink the whole game, keeping its internal
+    // layout and pointer coordinates intact. Resize without navigating the iframe.
+    const observer = new ResizeObserver(([entry]) => {
+      const { width } = entry.contentRect;
+      const small = width > 0 && width < MIN_GAME_WIDTH;
+      frame.style.width = small ? `${MIN_GAME_WIDTH}px` : "";
+      frame.style.height = small ? `${MIN_GAME_WIDTH * 16 / 9}px` : "";
+      frame.style.transform = small ? `scale(${width / MIN_GAME_WIDTH})` : "";
+    });
+    observer.observe(frame.parentElement);
+    return () => {
+      observer.disconnect();
+      iframeRef.current = null;
+    };
+  }, []);
 
   const totalGames = ARCADE_GAMES.length;
   const hasMultipleGames = totalGames > 1;
@@ -205,6 +228,11 @@ export default function ArcadeHub() {
     [hasMultipleGames, stepSlide],
   );
 
+  const closeAbout = useCallback(() => {
+    setAboutGame(null);
+    aboutButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
   const startGame = useCallback((game: ArcadeGame) => {
     setAboutGame(null);
     setIsExpanded(false);
@@ -227,6 +255,7 @@ export default function ArcadeHub() {
   const toggleFullscreen = useCallback(async () => {
     const container = stageRef.current;
 
+    iframeRef.current?.focus({ preventScroll: true });
     if (isExpanded) {
       if (document.fullscreenElement) {
         try {
@@ -265,7 +294,7 @@ export default function ArcadeHub() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         if (aboutGame) {
-          setAboutGame(null);
+          closeAbout();
           return;
         }
         if (isExpanded && !document.fullscreenElement) {
@@ -285,7 +314,7 @@ export default function ArcadeHub() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [aboutGame, activeGame, exitGame, hasMultipleGames, isExpanded, stepSlide]);
+  }, [aboutGame, activeGame, closeAbout, exitGame, hasMultipleGames, isExpanded, stepSlide]);
 
   // Origin-verified localStorage bridge for first-party HTML5 games
   useEffect(() => {
@@ -439,51 +468,37 @@ export default function ArcadeHub() {
                   </div>
                 </div>
 
-                {isExpanded ? (
-                  <div className="flex min-h-0 flex-1 w-full flex-col overflow-hidden bg-black p-2 sm:p-3">
+                {/* Keep the same iframe mounted when resizing so the game keeps its state. */}
+                <div
+                  className={cn(
+                    "flex min-h-0 flex-col overflow-hidden bg-black",
+                    isExpanded && "w-full flex-1 p-2 sm:p-3",
+                  )}
+                >
+                  <div
+                    className="relative flex min-h-0 flex-1 items-center justify-center"
+                    style={isExpanded ? { containerType: "size" } : undefined}
+                  >
                     <div
-                      className="relative flex min-h-0 flex-1 w-full items-center justify-center"
-                      style={{ containerType: "size" }}
-                    >
-                      <div
-                        className="relative overflow-hidden bg-black"
-                        style={{
-                          width: "min(100cqw, calc(100cqh * 9 / 16))",
-                          height: "min(100cqh, calc(100cqw * 16 / 9))",
-                        }}
-                      >
-                        <iframe
-                          key={iframeKey}
-                          ref={iframeRef}
-                          src={activeGame.embedPath}
-                          title={`${activeGame.title} HTML5 game`}
-                          allow="autoplay; fullscreen"
-                          className="block h-full w-full border-0 bg-black"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="relative flex items-center justify-center overflow-hidden bg-black">
-                    <div
-                      className="relative overflow-hidden bg-black"
+                      className="relative aspect-[9/16] overflow-hidden bg-black"
                       style={{
-                        width:
-                          "min(calc(100vw - 2rem), 416px, calc((100dvh - 9.5rem) * 9 / 16))",
-                        aspectRatio: "9 / 16",
+                        width: isExpanded
+                          ? "min(100cqw, calc(100cqh * 9 / 16))"
+                          : "min(calc(100vw - 2rem), 416px, calc((100dvh - 9.5rem) * 9 / 16))",
                       }}
                     >
                       <iframe
                         key={iframeKey}
-                        ref={iframeRef}
+                        ref={attachGameFrame}
                         src={activeGame.embedPath}
                         title={`${activeGame.title} HTML5 game`}
                         allow="autoplay; fullscreen"
-                        className="block h-full w-full border-0 bg-black"
+                        onLoad={(event) => event.currentTarget.focus({ preventScroll: true })}
+                        className="absolute inset-0 block h-full w-full origin-top-left border-0 bg-black"
                       />
                     </div>
                   </div>
-                )}
+                </div>
               </div>
             </motion.section>
           ) : (
@@ -565,7 +580,23 @@ export default function ArcadeHub() {
                         drag={hasMultipleGames ? "x" : false}
                         dragConstraints={{ left: 0, right: 0 }}
                         dragElastic={0.2}
+                        onPointerDownCapture={(event) => {
+                          swipeRef.current = { startX: event.clientX, dragging: false };
+                        }}
+                        onDragStart={() => { swipeRef.current.dragging = true; }}
                         onDragEnd={handleDragEnd}
+                        onClickCapture={(event) => {
+                          if (event.detail === 0) return; // keyboard activation
+                          const { startX, dragging } = swipeRef.current;
+                          // A quick swipe can finish before Motion's first animation frame.
+                          // Otherwise onDragEnd already handles the slide change.
+                          if (!dragging) {
+                            const delta = event.clientX - startX;
+                            if (Math.abs(delta) <= 50) return;
+                            stepSlide(delta < 0 ? 1 : -1);
+                          }
+                          event.stopPropagation();
+                        }}
                         className="group relative flex w-full flex-col overflow-hidden rounded-[1.5rem] border border-amber-200/22 bg-[#120F1D]/86 p-3 shadow-[0_30px_90px_rgba(0,0,0,0.82),0_0_52px_rgba(245,158,11,0.1)] backdrop-blur-xl transition-colors hover:border-amber-200/38"
                       >
                         <div
@@ -582,6 +613,7 @@ export default function ArcadeHub() {
                           <Image
                             src={currentGame.coverImage}
                             alt={`${currentGame.title} screenshot`}
+                            draggable={false}
                             fill
                             sizes="(min-width: 640px) 324px, 88vw"
                             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -606,6 +638,7 @@ export default function ArcadeHub() {
 
                             <button
                               type="button"
+                              ref={aboutButtonRef}
                               onClick={() => setAboutGame(currentGame)}
                               className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-semibold tracking-wide text-white/90 transition-colors hover:border-white/30 hover:bg-white/[0.13] hover:text-white active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                             >
@@ -731,7 +764,7 @@ export default function ArcadeHub() {
             animate={{ opacity: 1 }}
             exit={shouldReduceMotion ? undefined : { opacity: 0 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.16 }}
-            onClick={() => setAboutGame(null)}
+            onClick={closeAbout}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           >
             <motion.div
@@ -743,7 +776,17 @@ export default function ArcadeHub() {
               exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: "easeOut" }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-md overscroll-contain rounded-3xl border border-amber-200/20 bg-[#12101C]/95 p-6 text-white shadow-[0_28px_80px_rgba(0,0,0,0.82)] backdrop-blur-xl"
+              onKeyDown={(event) => {
+                if (event.key !== "Tab") return;
+                const buttons = event.currentTarget.querySelectorAll("button");
+                const first = buttons[0];
+                const last = buttons[buttons.length - 1];
+                if (event.target === (event.shiftKey ? first : last)) {
+                  event.preventDefault();
+                  (event.shiftKey ? last : first).focus();
+                }
+              }}
+              className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-amber-200/20 bg-[#12101C]/95 p-6 text-white shadow-[0_28px_80px_rgba(0,0,0,0.82)] backdrop-blur-xl"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -760,7 +803,8 @@ export default function ArcadeHub() {
 
                 <button
                   type="button"
-                  onClick={() => setAboutGame(null)}
+                  onClick={closeAbout}
+                  autoFocus
                   aria-label="Close about dialog"
                   title="Close"
                   className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-md bg-transparent text-white/55 transition-colors hover:bg-[#E81123] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"

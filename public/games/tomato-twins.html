@@ -270,6 +270,7 @@
     document.addEventListener(type, unlock, { capture: true, passive: true });
   });
   window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || event.origin !== window.location.origin) return;
     var msg = event.data;
     if (msg && msg.origin === 'sekai_gaming_iframe_api' && msg.type === 'receive_audio_unlock') unlock();
   });
@@ -463,10 +464,11 @@
   }
 
   function post(type, taskId, data) {
-    window.parent.postMessage({ origin: 'sekai_gaming_iframe_api', type: type, taskId: taskId, data: data }, '*');
+    window.parent.postMessage({ origin: 'sekai_gaming_iframe_api', type: type, taskId: taskId, data: data }, window.location.origin);
   }
 
   window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || event.origin !== window.location.origin) return;
     var msg = event.data;
     if (!msg || msg.origin !== 'sekai_gaming_iframe_api') return;
     switch (msg.type) {
@@ -727,7 +729,11 @@ function fit(){if(W!==cv.clientWidth||H!==cv.clientHeight){cancel();size()}
  new ResizeObserver(fit).observe(cv);size();
 const ink='#42272a',cream='#fff8dc',red='#fc4636',gold='#ffbf27',blue='#40b7d9',mint='#39c797',white='#fff',pi=Math.PI;
 function paint(f,s=ink,w=3){if(f){ctx.fillStyle=f;ctx.fill()}if(s){ctx.lineWidth=w;ctx.strokeStyle=s;ctx.stroke()}}
-function box(x,y,w,h,r,f,s=ink,l){ctx.beginPath();ctx.roundRect(x,y,w,h,r);paint(f,s,l)}
+function box(x,y,w,h,r,f,s=ink,l){
+ ctx.beginPath();
+ if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+ paint(f,s,l)
+}
 function dot(x,y,r,f,s=null,w=2,h=r){ctx.beginPath();ctx.ellipse(x,y,r,h,0,0,pi*2);paint(f,s,w)}
 function path(p,f=null,s=ink,w=3){ctx.beginPath();for(let j=0;j<p.length;j+=2)ctx.lineTo(p[j],p[j+1]);if(f)ctx.closePath();paint(f,s,w)}
 function group(x,y,r,fn,z=1){ctx.save();ctx.translate(x,y);ctx.rotate(r);ctx.scale(z,z);fn();ctx.restore()}
@@ -858,7 +864,7 @@ for(const event of ['pointerdown','pointerup']){
  document.addEventListener(event,releaseMusic,{capture:true,passive:true})
 }
 window.addEventListener('message',e=>{
- if(e.source===parent&&e.data?.origin==='sekai_gaming_iframe_api'&&e.data.type==='receive_audio_unlock')initBGM()
+ if(e.source===parent&&e.origin===location.origin&&e.data?.origin==='sekai_gaming_iframe_api'&&e.data.type==='receive_audio_unlock')initBGM()
 })
 function background(){away=true;pauseScore();silence()}
 function foreground(){
@@ -1004,7 +1010,7 @@ function _postBridge(type, data, options) {
     } else {
       resolve(undefined);
     }
-    window.parent.postMessage(msg, '*');
+    window.parent.postMessage(msg, window.location.origin);
   });
 }
 
@@ -1054,6 +1060,7 @@ function sendMessage(type, data, options = {}) {
 }
 
 window.addEventListener('message', (event) => {
+  if (event.source !== window.parent || event.origin !== window.location.origin) return;
   const msg = event.data;
   if (msg?.origin !== 'sekai_gaming_iframe_api') return;
   if (msg.taskId && activeTasks.has(msg.taskId)) {

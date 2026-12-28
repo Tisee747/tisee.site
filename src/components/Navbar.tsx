@@ -13,13 +13,19 @@ const navItems = [
 
 export default function Navbar() {
   const pathname = usePathname();
+  // Unmount the scroll listener and its hidden state while the Arcade owns the page.
+  if (pathname === "/play") return null;
+  return <PortfolioNavbar pathname={pathname} />;
+}
+
+function PortfolioNavbar({ pathname }: { pathname: string }) {
   const { scrollY } = useScroll();
   const [hidden, setHidden] = useState(false);
   const lastY = useRef(0);
   const shouldReduceMotion = useReducedMotion();
 
   useMotionValueEvent(scrollY, "change", (latest) => {
-    if (shouldReduceMotion || pathname === "/play") {
+    if (shouldReduceMotion) {
       lastY.current = latest;
       return;
     }
@@ -34,9 +40,6 @@ export default function Navbar() {
     }
     lastY.current = latest;
   });
-
-  // The Arcade is its own standalone page without the portfolio navbar
-  if (pathname === "/play") return null;
 
   return (
     <motion.div

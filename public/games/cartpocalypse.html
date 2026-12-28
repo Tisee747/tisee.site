@@ -275,6 +275,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason;E.push({
     document.addEventListener(type, unlock, { capture: true, passive: true });
   });
   window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || event.origin !== window.location.origin) return;
     var msg = event.data;
     if (msg && msg.origin === 'sekai_gaming_iframe_api' && msg.type === 'receive_audio_unlock') unlock();
   });
@@ -479,10 +480,11 @@ window.sekaiEditable = {
   }
 
   function post(type, taskId, data) {
-    window.parent.postMessage({ origin: 'sekai_gaming_iframe_api', type: type, taskId: taskId, data: data }, '*');
+    window.parent.postMessage({ origin: 'sekai_gaming_iframe_api', type: type, taskId: taskId, data: data }, window.location.origin);
   }
 
   window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || event.origin !== window.location.origin) return;
     var msg = event.data;
     if (!msg || msg.origin !== 'sekai_gaming_iframe_api') return;
     switch (msg.type) {
@@ -890,7 +892,11 @@ function groove(){
  if([2,7,10,15].includes(b))for(let r of [2,i>>4===1?2.38:2.5,3])music(f*r,f*r,.116,.032,'triangle')
  if(i%32>=24&&b%2===0){let a=[659,784,880,523][(b-8)>>1];music(a,a,.19,.054)}
 }
-function box(a,b,w,h,r,f,l=0,s=I){c.beginPath();c.roundRect(a,b,w,h,r);paint(f,l,s)}
+function box(a,b,w,h,r,f,l=0,s=I){
+ c.beginPath();
+ if(c.roundRect)c.roundRect(a,b,w,h,r);else c.rect(a,b,w,h);
+ paint(f,l,s)
+}
 function paint(f,l,s){if(f){c.fillStyle=f;c.fill()}if(l){c.strokeStyle=s;c.lineWidth=l;c.stroke()}}
 function dot(a,b,r,f,l=0,s=I){c.beginPath();c.arc(a,b,r,0,6.284);paint(f,l,s)}
 function path(p,f,l=0,s=I){c.beginPath();for(let j=0;j<p.length;j+=2)c.lineTo(p[j],p[j+1]);if(f)c.closePath();paint(f,l,s)}
